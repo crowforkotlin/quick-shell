@@ -2,7 +2,7 @@
 
 # ==============================================================================
 # Script Name: Zsh + Zinit + QuickShell Automated Deployment
-# Platform   : Windows (MSYS2/Git Bash), Linux, macOS, Android (Termux)
+# Platform   : Linux, macOS, Android (Termux)
 # ==============================================================================
 
 # Resolve the directory where this script resides
@@ -12,7 +12,7 @@ SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 # --- 1. Global Config & Utility Functions ---
 # ==============================================================================
 
-# Color Definitions (Fixed for Git Bash/Windows)
+# Color Definitions
 if command -v tput >/dev/null 2>&1; then
   RED=$(
     tput setaf 1
@@ -170,20 +170,8 @@ detect_env() {
     ;;
 
   *msys* | *mingw* | *cygwin*)
-    OS_TYPE="Windows"
-    TARGET_DIR="$HOME/quick_shell"
-
-    # Check pacman
-    if command -v pacman >/dev/null 2>&1; then
-      log_success "Detected MSYS2/Git Bash (Pacman available)."
-      INSTALL_CMD="pacman -S --noconfirm"
-      UPDATE_CMD="pacman -Sy"
-      # Git Bash pacman repos are limited; ext packages handled individually below
-      PACKAGES_EXT=""
-      STARSHIP_PACKAGE="mingw-w64-x86_64-starship"
-    fi
-    # Always add Windows package manager paths to PATH (scoop/choco may install starship etc.)
-    export PATH="$PATH:/c/Users/$USER/scoop/shims:/c/ProgramData/chocolatey/bin:/c/ProgramData/chocolatey/lib/starship/tools:/c/Program Files/starship"
+    log_error "Windows is supported by windows/init_windows_zsh.sh, not this script."
+    exit 1
     ;;
 
   *darwin*)
@@ -266,11 +254,8 @@ install_pkgs() {
   log_info "Installing packages: ${WHITE}$PACKAGES_COMMON${NC}"
   eval "$SUDO $INSTALL_CMD $PACKAGES_COMMON"
 
-  # Try optional/extended packages individually (repos may not carry them, especially on Git Bash)
+  # Try optional/extended packages individually (repos may not carry them).
   local ext_pkgs="$PACKAGES_EXT"
-  if [ "$OS_TYPE" = "Windows" ]; then
-    ext_pkgs="$ext_pkgs mingw-w64-x86_64-lsd mingw-w64-x86_64-bat mingw-w64-x86_64-fzf"
-  fi
   for opt_pkg in $ext_pkgs; do
     if ! eval "$SUDO $INSTALL_CMD $opt_pkg" >/dev/null 2>&1; then
       log_warn "Optional package $opt_pkg not available, skipping."
@@ -282,107 +267,21 @@ install_pkgs() {
     if ! eval "$SUDO $INSTALL_CMD $STARSHIP_PACKAGE" >/dev/null 2>&1; then
       log_warn "Package manager install for starship failed, trying alternative methods."
 
-      if [ "$OS_TYPE" = "Windows" ]; then
-        # Windows: ensure all package manager paths are in PATH
-        local scoop_shims="$HOME/scoop/shims"
-        local winget_dir="/c/Users/$USER/AppData/Local/Microsoft/WindowsApps"
-        local choco_bin="/c/ProgramData/chocolatey/bin"
-        local starship_choco="/c/Program Files/starship"
-        export PATH="$PATH:$scoop_shims:$winget_dir:$choco_bin:$starship_choco"
-
-        # Check if starship is already installed (e.g., via choco in a previous session)
-        if command -v starship >/dev/null 2>&1 || [ -f "/c/Program Files/starship/starship.exe" ]; then
-          log_success "Starship already installed, skipping."
-          installed=true
-        else
-          installed=false
-        fi
-
-        if [ "$installed" = false ] && command -v scoop >/dev/null 2>&1; then
-          log_info "Installing starship via scoop..."
-          if scoop install starship 2>/dev/null; then
-            installed=true
-          fi
-        fi
-        if [ "$installed" = false ] && command -v choco >/dev/null 2>&1; then
-          log_info "Installing starship via chocolatey..."
-          if choco install starship -y 2>/dev/null; then
-            # choco installs to C:\Program Files\starship\
-            export PATH="$PATH:/c/Program Files/starship"
-            installed=true
-          fi
-        fi
-        if [ "$installed" = false ] && command -v winget.exe >/dev/null 2>&1; then
-          log_info "Installing starship via winget..."
-          if winget.exe install --id Starship.Starship -e --accept-source-agreements --accept-package-agreements 2>/dev/null; then
-            installed=true
-          fi
-        fi
-        if [ "$installed" = false ]; then
-          # Resolve version inside cmd.exe (avoids \r issues in bash)
-          local starship_version
-          starship_version=$(cmd.exe /c "for /f \"tokens=2 delims=/\" %a in ('curl.exe -sIL https://github.com/starship/starship/releases/latest ^| findstr /i location') do @echo %a" 2>/dev/null | tr -d '\r\n ' | grep -oE 'v[0-9]+\.[0-9]+\.[0-9]+' | head -1)
-
-          if [ -n "$starship_version" ]; then
-            log_info "Resolved starship version: $starship_version"
-            local starship_bin="$HOME/.local/bin"
-            mkdir -p "$starship_bin"
-            local tmp_zip="$HOME/.cache/starship-download.zip"
-            mkdir -p "$HOME/.cache"
-            local dl_url="https://github.com/starship/starship/releases/download/${starship_version}/starship-x86_64-pc-windows-msvc.zip"
-            log_info "Downloading starship $starship_version..."
-
-            local win_zip
-            if command -v cygpath >/dev/null 2>&1; then
-              win_zip=$(cygpath -w "$tmp_zip")
-            else
-              win_zip="$tmp_zip"
-            fi
-
-            if cmd.exe /c "curl.exe -fSL \"$dl_url\" -o \"$win_zip\"" 2>/dev/null; then
-              if [ -f "$tmp_zip" ] && [ -s "$tmp_zip" ]; then
-                # Use Windows native tar.exe to extract (handles zip reliably in Git Bash)
-                local win_bin
-                if command -v cygpath >/dev/null 2>&1; then
-                  win_bin=$(cygpath -w "$starship_bin")
-                else
-                  win_bin="$starship_bin"
-                fi
-                cmd.exe /c "tar.exe -xf \"$win_zip\" -C \"$win_bin\"" 2>/dev/null
-                rm -f "$tmp_zip"
-                if [ -f "$starship_bin/starship.exe" ] || [ -f "$starship_bin/starship" ]; then
-                  installed=true
-                  export PATH="$starship_bin:$PATH"
-                  log_success "Starship installed to $starship_bin"
-                fi
-              fi
-            fi
-          else
-            log_warn "Could not resolve starship version."
-          fi
-        fi
-        if [ "$installed" = false ]; then
-          log_error "Failed to install starship."
-          log_info "Please install manually: choco install starship  (or)  scoop install starship  (or)  winget install Starship.Starship"
-          exit 1
-        fi
-      else
-        # Linux/macOS: use official install.sh with BIN_DIR
-        local starship_bin="$HOME/.local/bin"
-        if [ -d "/usr/local/bin" ] && [ -w "/usr/local/bin" ]; then
-          starship_bin="/usr/local/bin"
-        fi
-        mkdir -p "$starship_bin"
-        log_info "Installing starship to $starship_bin via official installer..."
-        if ! curl -fsSL https://starship.rs/install.sh | BIN_DIR="$starship_bin" sh -s -- -y; then
-          log_error "Failed to install starship."
-          exit 1
-        fi
-        case ":$PATH:" in
-        *":$starship_bin:"*) ;;
-        *) export PATH="$starship_bin:$PATH" ;;
-        esac
+      # Linux/macOS: use official install.sh with BIN_DIR
+      local starship_bin="$HOME/.local/bin"
+      if [ -d "/usr/local/bin" ] && [ -w "/usr/local/bin" ]; then
+        starship_bin="/usr/local/bin"
       fi
+      mkdir -p "$starship_bin"
+      log_info "Installing starship to $starship_bin via official installer..."
+      if ! curl -fsSL https://starship.rs/install.sh | BIN_DIR="$starship_bin" sh -s -- -y; then
+        log_error "Failed to install starship."
+        exit 1
+      fi
+      case ":$PATH:" in
+      *":$starship_bin:"*) ;;
+      *) export PATH="$starship_bin:$PATH" ;;
+      esac
     fi
   fi
 
@@ -538,80 +437,31 @@ install_plugins() {
 set_default_shell() {
   print_step 5 $TOTAL_STEPS "Default Shell Configuration"
 
-  # Zsh Launch Code (For Windows .bashrc)
-  local ZSH_LAUNCH_CODE='
-# [QuickShell] Auto-launch Zsh
-if [ -t 1 ]; then
-    exec zsh
-fi
-'
-
-  if [ "$OS_TYPE" = "Windows" ]; then
-    # Windows Logic
-    local BASHRC="$HOME/.bashrc"
-
-    log_warn "Windows Environment Detected: 'chsh' is unavailable."
-    log_info "Modifying .bashrc to auto-launch Zsh when Git Bash starts."
-    echo ""
-    printf "Target File: ${WHITE}%s${NC}\n" "$BASHRC"
-    printf "Please select configuration method:\n"
-    printf "  ${CYAN}[1]${NC} %-20s : %s\n" "Append (Recommended)" "Safe, preserves existing config."
-    printf "  ${CYAN}[2]${NC} %-20s : %s\n" "Overwrite" "Clears old config (Backups made)."
-    printf "  ${CYAN}[3]${NC} %-20s : %s\n" "Skip" "Manual configuration later."
-
-    read -p "Enter Selection [1-3]: " win_choice
-
-    case $win_choice in
-    1)
-      log_info "Appending configuration..."
-      if grep -q "exec zsh" "$BASHRC" 2>/dev/null; then
-        log_info "Configuration already exists. Skipping."
-      else
-        echo "$ZSH_LAUNCH_CODE" >>"$BASHRC"
-        log_success "Appended successfully! Zsh will start automatically next time."
-      fi
-      ;;
-    2)
-      log_warn "Overwriting configuration..."
-      cp "$BASHRC" "${BASHRC}.bak" 2>/dev/null && log_info "Backup created at .bashrc.bak"
-      echo "$ZSH_LAUNCH_CODE" >"$BASHRC"
-      log_success "Overwrite successful!"
-      ;;
-    3)
-      log_info "Auto-configuration skipped."
-      echo ""
-      printf "${YELLOW}Tip: For Windows issues, visit:\nhttps://gist.github.com/glenkusuma/7d7df65a89e485ec2f4690fdc88fffd6${NC}\n"
-      ;;
-    *) log_warn "Invalid input. Skipping." ;;
-    esac
-
+  # Linux / Mac / Android logic
+  if [ "$OS_TYPE" = "Android" ]; then
+    log_info "Termux environment detected. Switching shell..."
+    if ! chsh -s zsh; then
+      log_warn "Auto-switch failed. Please run manually after fixing your shell config."
+      return 1
+    fi
   else
-    # Linux / Mac / Android Logic
-    if [ "$OS_TYPE" = "Android" ]; then
-      log_info "Termux environment detected. Switching shell..."
-      if ! chsh -s zsh; then
-        log_warn "Auto-switch failed. Please run manually after fixing your shell config."
+    log_info "Attempting to switch shell using 'chsh'..."
+    ZSH_PATH=$(command -v zsh 2>/dev/null)
+    if [ -n "$ZSH_PATH" ]; then
+      # macOS: ensure the shell is listed in /etc/shells
+      if [ "$OS_TYPE" = "MacOS" ]; then
+        if ! grep -qx "$ZSH_PATH" /etc/shells 2>/dev/null; then
+          log_info "Adding $ZSH_PATH to /etc/shells (requires sudo)..."
+          echo "$ZSH_PATH" | sudo tee -a /etc/shells >/dev/null
+        fi
+      fi
+      if ! chsh -s "$ZSH_PATH"; then
+        log_warn "Auto-switch failed. Please run manually: chsh -s $ZSH_PATH"
         return 1
       fi
     else
-      log_info "Attempting to switch shell using 'chsh'..."
-      ZSH_PATH=$(command -v zsh 2>/dev/null)
-      if [ -n "$ZSH_PATH" ]; then
-        # macOS: ensure the shell is listed in /etc/shells
-        if [ "$OS_TYPE" = "MacOS" ]; then
-          if ! grep -qx "$ZSH_PATH" /etc/shells 2>/dev/null; then
-            log_info "Adding $ZSH_PATH to /etc/shells (requires sudo)..."
-            echo "$ZSH_PATH" | sudo tee -a /etc/shells >/dev/null
-          fi
-        fi
-        if ! chsh -s "$ZSH_PATH"; then
-          log_warn "Auto-switch failed. Please run manually: chsh -s $ZSH_PATH"
-          return 1
-        fi
-      else
-        log_error "Zsh path not found. Skipping default shell setup."
-        return 1
-      fi
+      log_error "Zsh path not found. Skipping default shell setup."
+      return 1
     fi
   fi
 
@@ -643,9 +493,7 @@ main() {
     log_warn "Setup completed with warnings."
   fi
 
-  if [ "$OS_TYPE" = "Windows" ]; then
-    log_info "Please restart your Git Bash terminal to apply changes."
-  elif [ "$plugin_status" -ne 0 ]; then
+  if [ "$plugin_status" -ne 0 ]; then
     log_warn "Skipping automatic Zsh launch because plugin setup failed."
   else
     log_info "Entering Zsh now..."
