@@ -143,7 +143,6 @@ UPDATE_CMD=""
 SUDO=""
 TARGET_DIR="$HOME/quick_shell"
 TOTAL_STEPS=5
-STARSHIP_CONFIG_URL="https://raw.githubusercontent.com/crowforkotlin/crowforkotlin.config.starship/mac/starship.toml"
 
 # Default Packages
 PACKAGES_COMMON="zsh curl git"
@@ -353,14 +352,20 @@ config_zshrc() {
     log_info "Skipping .zshrc generation. Existing config preserved."
   fi
 
-  # Download starship config if starship is available
+  # Install the starship config that lives next to this script
   if command -v starship >/dev/null 2>&1; then
-    log_info "Syncing Starship config..."
-    mkdir -p "$HOME/.config"
-    if curl -fsSL $CURL_TIMEOUT "$STARSHIP_CONFIG_URL" -o "$HOME/.config/starship.toml" 2>/dev/null; then
-      log_success "Starship config updated."
+    local starship_toml="$SCRIPT_DIR/../starship.toml"
+    log_info "Installing Starship config..."
+    if [ -f "$starship_toml" ]; then
+      mkdir -p "$HOME/.config"
+      [ -f "$HOME/.config/starship.toml" ] && cp "$HOME/.config/starship.toml" "$HOME/.config/starship.toml.bak"
+      if cp "$starship_toml" "$HOME/.config/starship.toml"; then
+        log_success "Starship config updated."
+      else
+        log_warn "Failed to install starship config, keeping existing config."
+      fi
     else
-      log_warn "Failed to download starship config, keeping existing config."
+      log_warn "starship.toml not found at $starship_toml, keeping existing config."
     fi
   fi
 }

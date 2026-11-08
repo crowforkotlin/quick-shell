@@ -1,0 +1,148 @@
+"$schema" = 'https://starship.rs/config-schema.json'
+
+# One Dark palette, kept high contrast against the terminal background
+# (#282c34): the only filled block is the user badge in blue #61afef with
+# dark #1e2127 text, everything else is bright foreground text on the
+# terminal background - path #dcdfe4, branch #98c379, languages #c678dd,
+# docker #56b6c2, time #9aa5b1. Root shells turn the badge yellow (#e5c07b)
+# instead of red because a Git Bash started as Administrator is the norm.
+format = """
+[](fg:#61afef)\
+$username\
+[](fg:#61afef)\
+$directory\
+$git_branch\
+$git_status\
+$c\
+$cpp\
+$elixir\
+$elm\
+$golang\
+$gradle\
+$haskell\
+$java\
+$julia\
+$maven\
+$nodejs\
+$bun\
+$nim\
+$rust\
+$scala\
+$docker_context\
+$time
+"""
+
+[username]
+show_always = true
+style_user = "bg:#61afef fg:#1e2127 bold"
+style_root = "bg:#e5c07b fg:#1e2127 bold"
+format = '[$user ]($style)'
+
+[os]
+style = "fg:#abb2bf"
+disabled = true
+
+[directory]
+style = "fg:#dcdfe4 bold"
+format = '[ $path]($style)'
+truncation_length = 3
+truncation_symbol = "…/"
+
+[directory.substitutions]
+"Documents" = "\U000f0219 "
+"Downloads" = "\uf019 "
+"Music" = "\uf001 "
+"Pictures" = "\uf03e "
+
+[git_branch]
+symbol = "\uf418"
+style = "fg:#98c379 bold"
+format = '[ $symbol $branch]($style)'
+
+[git_status]
+style = "fg:#abb2bf"
+format = '[ $all_status$ahead_behind]($style)'
+
+[c]
+symbol = "\ue61e "
+style = "fg:#c678dd"
+format = '[ $symbol($version)]($style)'
+
+[cpp]
+symbol = "\ue61d "
+style = "fg:#c678dd"
+format = '[ $symbol($version)]($style)'
+
+[elixir]
+symbol = "\ue275 "
+style = "fg:#c678dd"
+format = '[ $symbol($version)]($style)'
+
+[elm]
+symbol = "\ue62c "
+style = "fg:#c678dd"
+format = '[ $symbol($version)]($style)'
+
+[golang]
+symbol = "\ue627 "
+style = "fg:#c678dd"
+format = '[ $symbol($version)]($style)'
+
+[gradle]
+style = "fg:#c678dd"
+format = '[ $symbol($version)]($style)'
+
+[haskell]
+symbol = "\ue777 "
+style = "fg:#c678dd"
+format = '[ $symbol($version)]($style)'
+
+[java]
+symbol = "\ue256 "
+style = "fg:#c678dd"
+format = '[ $symbol($version)]($style)'
+
+[julia]
+symbol = "\ue624 "
+style = "fg:#c678dd"
+format = '[ $symbol($version)]($style)'
+
+[maven]
+style = "fg:#c678dd"
+format = '[ $symbol($version)]($style)'
+
+[nodejs]
+symbol = "\ue718"
+style = "fg:#c678dd"
+format = '[ $symbol($version)]($style)'
+
+[bun]
+symbol = "\ue76f"
+style = "fg:#c678dd"
+format = '[ $symbol($version)]($style)'
+
+[nim]
+symbol = "\U000f01a5 "
+style = "fg:#c678dd"
+format = '[ $symbol($version)]($style)'
+
+[rust]
+symbol = "\ue7a8"
+style = "fg:#c678dd"
+format = '[ $symbol($version)]($style)'
+
+[scala]
+symbol = "\ue737 "
+style = "fg:#c678dd"
+format = '[ $symbol($version)]($style)'
+
+[docker_context]
+symbol = "\uf308 "
+style = "fg:#56b6c2"
+format = '[ $symbol$context]($style)'
+
+[time]
+disabled = false
+time_format = "%R"
+style = "fg:#9aa5b1"
+format = '[ ♥ $time]($style)'
