@@ -24,6 +24,7 @@ sudo pacman -S android-tools
 
 ```text
 .
+├── starship.toml
 ├── windows
 │   ├── init_windows_zsh.sh
 │   ├── psmux.conf
@@ -50,6 +51,8 @@ sudo pacman -S android-tools
 ```
 
 `zshrc.template` 是完整的 zsh 配置模板，初始化脚本只负责复制它到 `~/.zshrc`；跨平台脚本会把 `__QS_TARGET_DIR__` 替换为实际目录。
+
+`starship.toml` 是两端共用的 Starship 配置，采用 One Dark 配色（背景 `#282c34`、前景 `#abb2bf`）：只有用户名块使用实色底（蓝 `#61afef`，root 为黄 `#e5c07b`），其余模块以高对比前景色直接绘制在终端背景上。初始化脚本直接复制它到 `~/.config/starship.toml`，不再从远端仓库下载。
 
 仓库不再保存 `rish_shizuku.dex`。安装时会优先从设备中已安装的 Shizuku APK 提取 `assets/rish` 和 `assets/rish_shizuku.dex`，并将运行时 dex 安装到 Termux 的 `$PREFIX/bin`，权限设置为 `0400`。这样可以避免仓库中的 dex 与设备上的 Shizuku 版本不一致。
 
@@ -196,6 +199,7 @@ bash -n shizuku/termux-init/init_termux.sh shizuku/termux-init/install_termux.sh
 for file in shizuku/termux-init/bin/* shizuku/termux-init/termux.sh; do sh -n "$file"; done
 bash -n windows/init_windows_zsh.sh unix/init_zsh.sh unix/init_zsh_root.sh unix/init_vim.sh
 zsh -n windows/zshrc.template unix/zshrc.template
+TERM=xterm-256color STARSHIP_CONFIG=starship.toml starship prompt >/dev/null
 ```
 
 主机端依赖 Bash 和 `adb`；`--install-app` 额外需要 `curl`。`awk`、`tr` 和 `mktemp` 使用系统提供的标准 Unix 工具。Android 侧命令由 Termux 的 `android-tools`、`curl` 和 `unzip` 提供。

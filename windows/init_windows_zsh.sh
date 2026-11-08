@@ -12,7 +12,6 @@ ZSHRC="$HOME/.zshrc"
 BASHRC="$HOME/.bashrc"
 PSMUX_CONF="$HOME/.psmux.conf"
 MSYS_UCRT_BIN="/c/msys64/ucrt64/bin"
-STARSHIP_CONFIG_URL="https://raw.githubusercontent.com/crowforkotlin/crowforkotlin.config.starship/mac/starship.toml"
 
 log() { printf '[quick-shell] %s\n' "$*"; }
 die() { printf '[quick-shell] ERROR: %s\n' "$*" >&2; exit 1; }
@@ -41,7 +40,7 @@ fi
 if have curl; then
   log "curl: $(command -v curl)"
 else
-  log "WARN curl is missing; starship.toml and the release fallback need it"
+  log "WARN curl is missing; the starship release fallback needs it"
 fi
 if have pacman; then
   log "pacman: $(command -v pacman)"
@@ -96,20 +95,12 @@ else
 fi
 
 # starship.toml: deploy the repository config and keep one backup.
-if command -v curl >/dev/null 2>&1; then
-  mkdir -p "$HOME/.config"
-  [[ -f "$HOME/.config/starship.toml" ]] && cp "$HOME/.config/starship.toml" "$HOME/.config/starship.toml.bak"
-  cfg_tmp="${TMPDIR:-/tmp}/starship-$$.toml"
-  if curl -fsSL --connect-timeout 10 --max-time 60 -o "$cfg_tmp" "$STARSHIP_CONFIG_URL"; then
-    mv "$cfg_tmp" "$HOME/.config/starship.toml"
-    log "wrote $HOME/.config/starship.toml"
-  else
-    rm -f "$cfg_tmp"
-    log "could not download starship.toml; keeping the existing config"
-  fi
-else
-  log "curl is missing; starship.toml is not downloaded"
-fi
+STARSHIP_TOML="$SCRIPT_DIR/../starship.toml"
+[[ -f "$STARSHIP_TOML" ]] || die "starship config not found: $STARSHIP_TOML"
+mkdir -p "$HOME/.config"
+[[ -f "$HOME/.config/starship.toml" ]] && cp "$HOME/.config/starship.toml" "$HOME/.config/starship.toml.bak"
+cp "$STARSHIP_TOML" "$HOME/.config/starship.toml" || die "could not write $HOME/.config/starship.toml"
+log "installed $HOME/.config/starship.toml"
 
 # Install the zshrc from the sibling template; keep the previous file as .bak.
 [[ -f "$SCRIPT_DIR/zshrc.template" ]] || die "template not found: $SCRIPT_DIR/zshrc.template"
