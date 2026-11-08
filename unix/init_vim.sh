@@ -1,22 +1,32 @@
 #!/bin/bash
+set -euo pipefail
 
 echo ">>> 开始部署全能型 Vim 配置 (Gruvbox + 智能文件识别)..."
 
 # 1. 下载 vim-plug
 if [ ! -f ~/.vim/autoload/plug.vim ]; then
     echo "1. 下载插件管理器..."
-    curl -fLo ~/.vim/autoload/plug.vim --create-dirs -k https://raw.githubusercontent.com/junegunn/vim-plug/master/plug.vim
+    if ! curl -fLo ~/.vim/autoload/plug.vim --create-dirs \
+        --connect-timeout 10 --max-time 60 --retry 2 \
+        https://raw.githubusercontent.com/junegunn/vim-plug/master/plug.vim; then
+        rm -f ~/.vim/autoload/plug.vim
+        echo "vim-plug 下载失败，请检查网络后重试。" >&2
+        exit 1
+    fi
 else
     echo "1. 插件管理器已存在。"
 fi
 
 # 2. 写入 .vimrc
 echo "2. 生成配置文件 (已增加 KDL/Niri 支持)..."
+if [ -f ~/.vimrc ]; then
+    cp ~/.vimrc ~/.vimrc.bak
+fi
 cat << 'EOF' > ~/.vimrc
 " ====================================================================
 " 0. 自动安装插件
 " ====================================================================
-if empty(glob('~/.vim/plugged'))
+if empty(glob('~/.vim/plugged/*'))
   autocmd VimEnter * PlugInstall --sync | source $MYVIMRC
 endif
 

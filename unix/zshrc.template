@@ -75,6 +75,7 @@ fi
 QS_DIR="__QS_TARGET_DIR__"
 if [ -d "$QS_DIR" ]; then
     for script in "$QS_DIR"/*(N); do
+        [[ ${script:t} == *.template ]] && continue
         if [ -f "$script" ]; then
             filename=$(basename "$script")
             alias_name="${filename%.*}"
@@ -237,6 +238,8 @@ alias ls='command -v lsd &>/dev/null && lsd --ignore-config || ls'
 alias lsa='command -v lsd &>/dev/null && lsd -a --ignore-config || ls -a'
 alias batall='command -v bat &>/dev/null && bat --paging=never || cat'
 alias gitfetch='git -c log.showSignature=false -c core.quotepath=false fetch origin --recurse-submodules=no --progress --prune'
+# fastfetch without the distro logo; the block art wastes the first screen.
+command -v fastfetch &>/dev/null && alias ff='fastfetch --logo none'
 # alias sys-update='sudo pacman -Syu --noconfirm && yay -Sua --noconfirm && paru -Sua --noconfirm'
 # alias aur-clean='sudo pacman -Scc --noconfirm && yay -Scc --noconfirm && paru -Scc --noconfirm'
 

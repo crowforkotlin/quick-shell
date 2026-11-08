@@ -1,0 +1,155 @@
+# quick-shell: zsh for Git Bash on Windows
+# Installed from windows/zshrc.template by windows/init_windows_zsh.sh.
+
+# --- Path ---
+# Normalize a Windows-style HOME (C:/Users/...) so MSYS2 tools agree on paths.
+if [[ $HOME == [A-Za-z]:* ]] && command -v cygpath >/dev/null 2>&1; then
+  export HOME=$(cygpath -u "$HOME")
+fi
+# Local tools installed without a package manager.
+case ":$PATH:" in
+  *":$HOME/.local/bin:"*) ;;
+  *) export PATH="$HOME/.local/bin:$PATH" ;;
+esac
+# pacman installs mingw-w64 tools under C:\msys64\ucrt64\bin (e.g. lsd, fzf).
+if [[ -d /c/msys64/ucrt64/bin ]]; then
+  case ":$PATH:" in
+    *:/c/msys64/ucrt64/bin:*) ;;
+    *) export PATH="$PATH:/c/msys64/ucrt64/bin" ;;
+  esac
+fi
+# Generated snippets are cached here so a shell start does not respawn helpers.
+QS_CACHE="${XDG_CACHE_HOME:-$HOME/.cache}/quick-shell"
+# Keep Git for Windows tools ahead of MSYS2's /usr/bin under the zsh runtime.
+# Do not prepend Git's whole usr/bin: zsh and its POSIX tools must stay on one
+# MSYS runtime. The zsh binary itself is already resolved before PATH changes.
+case ":$PATH:" in
+  *":/c/Program Files/Git/cmd:"*) ;;
+  *) export PATH="/c/Program Files/Git/cmd:/c/Program Files/Git/mingw64/bin:$PATH" ;;
+esac
+# $SHELL must be a POSIX path; "C:/Program Files/..." breaks callers that do
+# not quote their $SHELL expansion.
+if [[ -x /usr/bin/zsh ]]; then
+  export SHELL=/usr/bin/zsh
+else
+  export SHELL=$(command -v zsh)
+fi
+# Report MSYS instead of the MINGW64 value inherited from Git Bash.
+export MSYSTEM=MSYS
+
+# --- Zinit ---
+ZINIT_HOME="${XDG_DATA_HOME:-$HOME/.local/share}/zinit/zinit.git"
+[[ -f "$ZINIT_HOME/zinit.zsh" ]] || { mkdir -p "${ZINIT_HOME:h}" && git clone --depth=1 https://github.com/zdharma-continuum/zinit.git "$ZINIT_HOME" >/dev/null 2>&1; }
+
+if [[ -f "$ZINIT_HOME/zinit.zsh" ]]; then
+  source "$ZINIT_HOME/zinit.zsh"
+
+  # --- Completion ---
+  # Cache the dump: compinit otherwise scans every fpath directory on each
+  # start. -C skips the insecure-directory check; -u is only for the first run.
+  autoload -Uz compinit
+  _qs_zcompdump="${XDG_CACHE_HOME:-$HOME/.cache}/zsh/zcompdump"
+  mkdir -p "${_qs_zcompdump:h}"
+  if [[ -s "$_qs_zcompdump" ]]; then
+    compinit -C -d "$_qs_zcompdump"
+  else
+    compinit -u -d "$_qs_zcompdump"
+  fi
+  unset _qs_zcompdump
+
+  # --- Plugins ---
+  zinit light zsh-users/zsh-autosuggestions
+  # The rest is turbo-loaded: it runs right after the first prompt, so startup
+  # does not wait for ~200 ms of plugin initialisation.
+  zinit ice wait lucid; zinit light agkozak/zsh-z
+  zinit ice wait lucid; zinit snippet OMZP::git
+  zinit ice wait lucid; zinit snippet OMZP::extract
+  # fzf integration loads only when the binary is already installed.
+  if command -v fzf >/dev/null 2>&1; then
+    # Ctrl-R / Ctrl-T / Alt-C come from the installed fzf itself. The script is
+    # static per fzf version, so cache it instead of spawning fzf per shell.
+    mkdir -p "$QS_CACHE"
+    _qs_fzf="$(command -v fzf)"
+    _qs_fzf_init="$QS_CACHE/fzf-init.zsh"
+    if [[ ! -s "$_qs_fzf_init" || "$_qs_fzf" -nt "$_qs_fzf_init" ]]; then
+      fzf --zsh >|"$_qs_fzf_init" 2>/dev/null
+    fi
+    [[ -s "$_qs_fzf_init" ]] && source "$_qs_fzf_init"
+    unset _qs_fzf _qs_fzf_init
+    # Load fzf-tab afterwards so it keeps Tab for completion.
+    zinit ice wait lucid; zinit light Aloxaf/fzf-tab
+  fi
+  # Must load after every other plugin and after compinit.
+  zinit ice wait lucid; zinit light zsh-users/zsh-syntax-highlighting
+  # Replay compdef calls recorded while loading plugins.
+  zinit cdreplay -q
+else
+  echo "[quick-shell] zinit is unavailable; plugins are skipped." >&2
+fi
+
+# --- Aliases ---
+# lsd's default (fancy) icons are Nerd Font private-use glyphs and show as
+# boxes unless the terminal font carries them. The unicode theme uses plain
+# emoji, which Windows Terminal renders through its emoji fallback.
+# With a Nerd Font installed, remove --icon-theme unicode to use fancy icons.
+if command -v lsd >/dev/null 2>&1; then
+  alias ls='lsd --icon-theme unicode'
+  alias ll='lsd -l --icon-theme unicode'
+  alias la='lsd -A --icon-theme unicode'
+else
+  alias ls='ls -F --color=auto --show-control-chars'
+  alias ll='ls -l'
+  alias la='ls -A'
+fi
+# fastfetch without the distro logo; the block art wastes the first screen.
+command -v fastfetch >/dev/null 2>&1 && alias ff='fastfetch --logo none'
+
+# --- Key bindings (vi mode) ---
+bindkey -v
+# Keep Esc responsive enough for modal editing without swallowing sequences.
+KEYTIMEOUT=1
+for _qs_map in viins vicmd; do
+  bindkey -M $_qs_map "^[[A" up-line-or-history
+  bindkey -M $_qs_map "^[[B" down-line-or-history
+  bindkey -M $_qs_map "^[[C" forward-char
+  bindkey -M $_qs_map "^[[D" backward-char
+  bindkey -M $_qs_map "^[[H" beginning-of-line
+  bindkey -M $_qs_map "^[[F" end-of-line
+  bindkey -M $_qs_map "^[[3~" delete-char
+done
+unset _qs_map
+# Insert-mode word editing; vicmd's native vi bindings stay untouched.
+bindkey -M viins "^[[1;5D" backward-word
+bindkey -M viins "^[[1;5C" forward-word
+bindkey -M viins "^[[1;3D" backward-word
+bindkey -M viins "^[[1;3C" forward-word
+bindkey -M viins "^[^?" backward-kill-word
+# Some terminals send Ctrl+H for Backspace; keep it deleting one character.
+bindkey -M viins "^H" backward-delete-char
+
+# --- History ---
+HISTFILE="$HOME/.zsh_history"
+HISTSIZE=10000
+SAVEHIST=10000
+setopt HIST_IGNORE_DUPS HIST_IGNORE_SPACE SHARE_HISTORY
+
+# --- Prompt ---
+_starship="/c/Program Files/starship/bin/starship.exe"
+[[ -x "$_starship" ]] || _starship="/c/ProgramData/chocolatey/lib/starship/tools/starship.exe"
+[[ -x "$_starship" ]] || _starship=$(command -v starship 2>/dev/null)
+if [[ -n "$_starship" ]]; then
+  # starship init prints a static script that embeds the binary path; cache it
+  # instead of spawning starship on every shell start.
+  mkdir -p "$QS_CACHE"
+  _qs_starship_init="$QS_CACHE/starship-init.zsh"
+  if [[ ! -s "$_qs_starship_init" || "$_starship" -nt "$_qs_starship_init" || $(<"$_qs_starship_init") != *"$_starship"* ]]; then
+    "$_starship" init zsh >|"$_qs_starship_init" 2>/dev/null
+  fi
+  [[ -s "$_qs_starship_init" ]] && source "$_qs_starship_init"
+  unset _qs_starship_init
+  # This config defines no right prompt; skip the extra process per prompt.
+  unset RPROMPT
+else
+  echo "[quick-shell] starship not found; using the default prompt." >&2
+fi
+unset _starship

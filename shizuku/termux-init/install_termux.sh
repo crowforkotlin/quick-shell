@@ -32,7 +32,7 @@ fail() {
 usage() {
   cat <<'USAGE'
 用法:
-  bash termux-init/install_termux.sh [选项]
+  bash shizuku/termux-init/install_termux.sh [选项]
 
 选项:
   --serial SERIAL  指定 adb 设备序列号
