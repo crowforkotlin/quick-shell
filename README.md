@@ -52,7 +52,7 @@ sudo pacman -S android-tools
 
 `zshrc.template` 是完整的 zsh 配置模板，初始化脚本只负责复制它到 `~/.zshrc`；跨平台脚本会把 `__QS_TARGET_DIR__` 替换为实际目录。
 
-`starship.toml` 是两端共用的 Starship 配置，采用 One Dark 配色（背景 `#282c34`、前景 `#abb2bf`）：只有用户名块使用实色底（蓝 `#61afef`，root 为黄 `#e5c07b`），其余模块以高对比前景色直接绘制在终端背景上。初始化脚本直接复制它到 `~/.config/starship.toml`，不再从远端仓库下载。
+`starship.toml` 是两端共用的 Starship 配置，采用 One Half Dark 配色：所有模块只设置前景色，绘制在终端背景 `#282c34` 上（路径 `#61afef`、分支 `#98c379`、语言 `#c678dd`、docker `#56b6c2`、时间 `#9aa5b1`，root 用户名 `#e5c07b`），对比度均不低于 4.75:1。初始化脚本直接复制它到 `~/.config/starship.toml`，不再从远端仓库下载。
 
 仓库不再保存 `rish_shizuku.dex`。安装时会优先从设备中已安装的 Shizuku APK 提取 `assets/rish` 和 `assets/rish_shizuku.dex`，并将运行时 dex 安装到 Termux 的 `$PREFIX/bin`，权限设置为 `0400`。这样可以避免仓库中的 dex 与设备上的 Shizuku 版本不一致。
 

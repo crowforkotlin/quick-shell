@@ -1,15 +1,11 @@
 "$schema" = 'https://starship.rs/config-schema.json'
 
-# One Dark palette, kept high contrast against the terminal background
-# (#282c34): the only filled block is the user badge in blue #61afef with
-# dark #1e2127 text, everything else is bright foreground text on the
-# terminal background - path #dcdfe4, branch #98c379, languages #c678dd,
-# docker #56b6c2, time #9aa5b1. Root shells turn the badge yellow (#e5c07b)
-# instead of red because a Git Bash started as Administrator is the norm.
+# One Dark, flat and high contrast: every module is foreground text on the
+# terminal background (#282c34), no filled blocks. Path #61afef, branch
+# #98c379, languages #c678dd, docker #56b6c2, time #9aa5b1, user #abb2bf;
+# every element stays at 4.7:1 or better against the background.
 format = """
-[](fg:#61afef)\
 $username\
-[](fg:#61afef)\
 $directory\
 $git_branch\
 $git_status\
@@ -34,16 +30,16 @@ $time
 
 [username]
 show_always = true
-style_user = "bg:#61afef fg:#1e2127 bold"
-style_root = "bg:#e5c07b fg:#1e2127 bold"
-format = '[$user ]($style)'
+style_user = "fg:#abb2bf"
+style_root = "fg:#e5c07b"
+format = '[$user]($style)'
 
 [os]
 style = "fg:#abb2bf"
 disabled = true
 
 [directory]
-style = "fg:#dcdfe4 bold"
+style = "fg:#61afef bold"
 format = '[ $path]($style)'
 truncation_length = 3
 truncation_symbol = "…/"
@@ -56,7 +52,7 @@ truncation_symbol = "…/"
 
 [git_branch]
 symbol = "\uf418"
-style = "fg:#98c379 bold"
+style = "fg:#98c379"
 format = '[ $symbol $branch]($style)'
 
 [git_status]
