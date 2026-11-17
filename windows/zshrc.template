@@ -104,6 +104,12 @@ fi
 # fastfetch without the distro logo; the block art wastes the first screen.
 command -v fastfetch >/dev/null 2>&1 && alias ff='fastfetch --logo none'
 
+# Print each argument as a resolved absolute path; with no argument, print the
+# real path of the current directory (pwd only reports the logical directory).
+# Copies to the clipboard only when stdout is a terminal, so `fp x | cat` and
+# $(fp x) stay pure. ${…:A} resolves symlinks and yields MSYS paths (/c/Users/…).
+fp(){ local -a p=("${@:-.}"); p=("${(@)p:A}"); print -rl -- "${p[@]}"; [[ -t 1 ]] || return 0; print -rn -- "${(F)p}" | { wl-copy 2>/dev/null || pbcopy || clip.exe || xclip -sel c || xsel -b; } >/dev/null 2>&1; return 0; }
+
 # --- Key bindings (vi mode) ---
 bindkey -v
 # Keep Esc responsive enough for modal editing without swallowing sequences.

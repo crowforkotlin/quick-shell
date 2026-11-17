@@ -220,6 +220,12 @@ fi
 # ------------------
 
 # --- Quick Functions ---
+# Print each argument as a resolved absolute path; with no argument, print the
+# real path of the current directory (pwd only reports the logical directory).
+# Copies to the clipboard only when stdout is a terminal, so `fp x | cat` and
+# $(fp x) stay pure. ${…:A} resolves symlinks: cd into a link shows the link in
+# pwd but fp prints the target.
+fp(){ local -a p=("${@:-.}"); p=("${(@)p:A}"); print -rl -- "${p[@]}"; [[ -t 1 ]] || return 0; print -rn -- "${(F)p}" | { command -v termux-clipboard-set >/dev/null 2>&1 && termux-clipboard-set || wl-copy 2>/dev/null || pbcopy || clip.exe || xclip -sel c || xsel -b; } >/dev/null 2>&1; return 0; }
 lt(){ d=10; t="."; for a in "$@"; do [[ "$a" =~ ^[0-9]+$ ]] && d="$a" || { [[ -e "$a" ]] && t="$a"; }; done; lsd --tree --depth "$d" --blocks name "$t"; }
 cdw(){ t=$(which "$1" 2>/dev/null); [[ -n "$t" ]] && { pushd "$(dirname "$t")" > /dev/null; } || echo "找不到程序: $1"; }
 gitdc(){ o=$(git status; echo "---"; git -p diff HEAD); echo "$o" | { wl-copy 2>/dev/null || pbcopy || clip.exe || xclip -sel c || xsel -b; } && echo "✅ Copied ($(echo "$o" | wc -l) lines)"; }
