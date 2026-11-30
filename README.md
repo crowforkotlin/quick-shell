@@ -19,6 +19,8 @@ sudo pacman -S android-tools
 - `rish`：使用 Shizuku 执行 Shell 命令。
 - `light`：设置和查看屏幕息屏时间。
 - `wf`：打开开发者选项中的无线调试页面。
+- `arch` / `arch-services`：在 Termux 中重建 Arch Linux ARM 容器，托管
+  `sshd`、`magpie` 和 `Agent2API`，并支持 Termux:Boot 开机自启。
 
 ## 目录
 
@@ -38,6 +40,10 @@ sudo pacman -S android-tools
     ├── init_shizuku.sh
     ├── init_light.sh
     ├── termux-init
+    │   ├── arch
+    │   │   ├── init_arch.sh
+    │   │   ├── install_arch.sh
+    │   │   └── README.md
     │   ├── bin
     │   │   ├── adb-connect
     │   │   ├── light
@@ -77,6 +83,28 @@ bash shizuku/termux-init/install_termux.sh --serial SERIAL
 ```
 
 如果 Termux 尚未完成初始化，可以先使用 `--no-run` 完成文件部署，打开 Termux 后再次执行提示中的命令。
+
+## Arch Linux 容器（Termux）
+
+`shizuku/termux-init/arch/` 提供一个可重复执行的安装器：每次执行都会删除并重建
+`archlinuxarm` 容器，备份并恢复 `magpie`、`Agent2API` 和 SSH 状态，然后用
+独立的 detached PRoot 会话托管 `sshd`、`magpie`、`agent2api`，并写入
+Termux:Boot 自启脚本。
+
+在主机上通过 ADB 执行：
+
+```bash
+bash shizuku/termux-init/arch/install_arch.sh
+```
+
+在 Termux 内执行：
+
+```bash
+bash init_arch.sh
+```
+
+安装后可用 `arch` 进入容器，用 `arch-services start|stop|status|logs` 管理服务。
+完整说明见 [`shizuku/termux-init/arch/README.md`](shizuku/termux-init/arch/README.md)。
 
 主机端部署使用 `run-as com.termux` 写入 Termux 私有目录。使用非 debug 版 Termux 时，如果 `run-as` 被系统拒绝，请在 Termux 内手动执行初始化脚本，或安装 GitHub debug 版 Termux。
 
