@@ -104,11 +104,20 @@ fi
 # fastfetch without the distro logo; the block art wastes the first screen.
 command -v fastfetch >/dev/null 2>&1 && alias ff='fastfetch --logo none'
 
+# --- Quick Functions ---
 # Print each argument as a resolved absolute path; with no argument, print the
 # real path of the current directory (pwd only reports the logical directory).
 # Copies to the clipboard only when stdout is a terminal, so `fp x | cat` and
 # $(fp x) stay pure. ${…:A} resolves symlinks and yields MSYS paths (/c/Users/…).
 fp(){ local -a p=("${@:-.}"); p=("${(@)p:A}"); print -rl -- "${p[@]}"; [[ -t 1 ]] || return 0; print -rn -- "${(F)p}" | { wl-copy 2>/dev/null || pbcopy || clip.exe || xclip -sel c || xsel -b; } >/dev/null 2>&1; return 0; }
+lt(){ d=10; t="."; for a in "$@"; do [[ "$a" =~ ^[0-9]+$ ]] && d="$a" || { [[ -e "$a" ]] && t="$a"; }; done; lsd --icon-theme unicode --tree --depth "$d" --blocks name "$t"; }
+cdw(){ t=$(which "$1" 2>/dev/null); [[ -n "$t" ]] && { pushd "$(dirname "$t")" > /dev/null; } || echo "找不到程序: $1"; }
+gitdc(){ o=$(git status; echo "---"; git -p diff HEAD); echo "$o" | { clip.exe 2>/dev/null || wl-copy 2>/dev/null || pbcopy || xclip -sel c || xsel -b; } && echo "✅ Copied ($(echo "$o" | wc -l) lines)"; }
+gitdf(){ rm -f "${1:-commit_message.txt}"; o=$(git status -s; echo "---"; git -p diff HEAD); echo "$o" > "${1:-commit_message.txt}" && echo "✅ Saved to ${1:-commit_message.txt} ($(echo "$o" | wc -l) lines)"; }
+mf() { local dir="${1:-.}"; [[ "$dir" != /* ]] && dir="$PWD/$dir"; local out=""; local files=(); while IFS= read -r -d '' f; do files+=("$f"); done < <(find "$dir" -type f -print0 | sort -z); for f in "${files[@]}"; do out+="--- $(basename "$f") ---"$'\n'"$(cat "$f")"$'\n\n'; done; if [ ${#out} -gt 1000 ]; then echo "$out" > contents.txt; echo "Saved to contents.txt"; else echo "$out" | tee /dev/clipboard 2>/dev/null || echo "$out" | { command -v clip.exe &>/dev/null && clip.exe || command -v pbcopy &>/dev/null && pbcopy || command -v xclip &>/dev/null && xclip -selection clipboard || command -v xsel &>/dev/null && xsel --clipboard --input || clip; }; echo "Copied to clipboard"; fi; }
+gitmerge() { git -c log.showSignature=false merge "origin/${1:-$(git branch --show-current)}" --no-stat -v; }
+claudekill() { command -v claude &>/dev/null && claude daemon stop --any; MSYS_NO_PATHCONV=1 taskkill /F /IM claude.exe >/dev/null 2>&1 || pkill -TERM -x claude 2>/dev/null; }
+alog() { [[ -z "$1" ]] && { echo "Usage: alog <pkg> [logcat args]"; return 1; }; (trap 'kill $l 2>/dev/null; exit' INT TERM; while :; do p=$(adb shell pidof -s "$1" 2>/dev/null | tr -d '\r'); [[ -n $p && $p != $c ]] && { kill $l 2>/dev/null; c=$p; echo "=== PID: $c ==="; adb logcat --pid=$c "${@:2}" & l=$!; }; sleep 1; done); }
 
 # --- Key bindings (vi mode) ---
 bindkey -v
