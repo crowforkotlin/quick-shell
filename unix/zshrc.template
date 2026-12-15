@@ -225,24 +225,24 @@ fi
 # Copies to the clipboard only when stdout is a terminal, so `fp x | cat` and
 # $(fp x) stay pure. ${…:A} resolves symlinks: cd into a link shows the link in
 # pwd but fp prints the target.
-fp(){ local -a p=("${@:-.}"); p=("${(@)p:A}"); print -rl -- "${p[@]}"; [[ -t 1 ]] || return 0; print -rn -- "${(F)p}" | { command -v termux-clipboard-set >/dev/null 2>&1 && termux-clipboard-set || wl-copy 2>/dev/null || pbcopy || clip.exe || xclip -sel c || xsel -b; } >/dev/null 2>&1; return 0; }
-lt(){ d=10; t="."; for a in "$@"; do [[ "$a" =~ ^[0-9]+$ ]] && d="$a" || { [[ -e "$a" ]] && t="$a"; }; done; lsd --tree --depth "$d" --blocks name "$t"; }
-cdw(){ t=$(which "$1" 2>/dev/null); [[ -n "$t" ]] && { pushd "$(dirname "$t")" > /dev/null; } || echo "找不到程序: $1"; }
-gitdc(){ o=$(git status; echo "---"; git -p diff HEAD); echo "$o" | { wl-copy 2>/dev/null || pbcopy || clip.exe || xclip -sel c || xsel -b; } && echo "✅ Copied ($(echo "$o" | wc -l) lines)"; }
-gitdf(){ rm -f "${1:-commit_message.txt}"; o=$(git status -s; echo "---"; git -p diff HEAD); echo "$o" > "${1:-commit_message.txt}" && echo "✅ Saved to ${1:-commit_message.txt} ($(echo "$o" | wc -l) lines)"; }
-stowlink() { [ -z "$2" ] && echo "Usage: stowlink <dir> <pkg>" || (mkdir -p "$1" && stow -t "$1" "$2"); }
-stowlink-auto() { [ -z "$2" ] && echo "Usage: stowlink-auto <parent_path> <pkg>" || (T="${1%/}/$2" && mkdir -p "$T" && stow -t "$T" "$2"); }
-stowlink-dir() { [ -z "$2" ] && echo "Usage: stowlink-dir <parent> <pkg>" || { [ -d "$PWD/$2" ] && mkdir -p "$1" && ln -sfn "$PWD/$2" "${1%/}/$2" && echo "Linked: ${1%/}/$2 -> $PWD/$2"; } }
-mf() { local dir="${1:-.}"; [[ "$dir" != /* ]] && dir="$PWD/$dir"; local out=""; local files=(); while IFS= read -r -d '' f; do files+=("$f"); done < <(find "$dir" -type f -print0 | sort -z); for f in "${files[@]}"; do out+="--- $(basename "$f") ---"$'\n'"$(cat "$f")"$'\n\n'; done; if [ ${#out} -gt 1000 ]; then echo "$out" > contents.txt; echo "Saved to contents.txt"; else echo "$out" | tee /dev/clipboard 2>/dev/null || echo "$out" | { command -v pbcopy &>/dev/null && pbcopy || command -v xclip &>/dev/null && xclip -selection clipboard || command -v xsel &>/dev/null && xsel --clipboard --input || clip; }; echo "Copied to clipboard"; fi; }
-gitmerge() { git -c log.showSignature=false merge "origin/${1:-$(git branch --show-current)}" --no-stat -v; }
-pacmirror(){ sudo reflector -c "${1:-CN}" -l "${2:-10}" --protocol https --sort rate --save /etc/pacman.d/mirrorlist && sudo pacman -Syyu; }
+function fp { local -a p=("${@:-.}"); p=("${(@)p:A}"); print -rl -- "${p[@]}"; [[ -t 1 ]] || return 0; print -rn -- "${(F)p}" | { command -v termux-clipboard-set >/dev/null 2>&1 && termux-clipboard-set || wl-copy 2>/dev/null || pbcopy || clip.exe || xclip -sel c || xsel -b; } >/dev/null 2>&1; return 0; }
+function lt { d=10; t="."; for a in "$@"; do [[ "$a" =~ ^[0-9]+$ ]] && d="$a" || { [[ -e "$a" ]] && t="$a"; }; done; lsd --tree --depth "$d" --blocks name "$t"; }
+function cdw { t=$(which "$1" 2>/dev/null); [[ -n "$t" ]] && { pushd "$(dirname "$t")" > /dev/null; } || echo "找不到程序: $1"; }
+function gitdc { o=$(git status; echo "---"; git -p diff HEAD); echo "$o" | { wl-copy 2>/dev/null || pbcopy || clip.exe || xclip -sel c || xsel -b; } && echo "✅ Copied ($(echo "$o" | wc -l) lines)"; }
+function gitdf { rm -f "${1:-commit_message.txt}"; o=$(git status -s; echo "---"; git -p diff HEAD); echo "$o" > "${1:-commit_message.txt}" && echo "✅ Saved to ${1:-commit_message.txt} ($(echo "$o" | wc -l) lines)"; }
+function stowlink { [ -z "$2" ] && echo "Usage: stowlink <dir> <pkg>" || (mkdir -p "$1" && stow -t "$1" "$2"); }
+function stowlink-auto { [ -z "$2" ] && echo "Usage: stowlink-auto <parent_path> <pkg>" || (T="${1%/}/$2" && mkdir -p "$T" && stow -t "$T" "$2"); }
+function stowlink-dir { [ -z "$2" ] && echo "Usage: stowlink-dir <parent> <pkg>" || { [ -d "$PWD/$2" ] && mkdir -p "$1" && ln -sfn "$PWD/$2" "${1%/}/$2" && echo "Linked: ${1%/}/$2 -> $PWD/$2"; } }
+function mf { local dir="${1:-.}"; [[ "$dir" != /* ]] && dir="$PWD/$dir"; local out=""; local files=(); while IFS= read -r -d '' f; do files+=("$f"); done < <(find "$dir" -type f -print0 | sort -z); for f in "${files[@]}"; do out+="--- $(basename "$f") ---"$'\n'"$(cat "$f")"$'\n\n'; done; if [ ${#out} -gt 1000 ]; then echo "$out" > contents.txt; echo "Saved to contents.txt"; else echo "$out" | tee /dev/clipboard 2>/dev/null || echo "$out" | { command -v pbcopy &>/dev/null && pbcopy || command -v xclip &>/dev/null && xclip -selection clipboard || command -v xsel &>/dev/null && xsel --clipboard --input || clip; }; echo "Copied to clipboard"; fi; }
+function gitmerge { git -c log.showSignature=false merge "origin/${1:-$(git branch --show-current)}" --no-stat -v; }
+function pacmirror { sudo reflector -c "${1:-CN}" -l "${2:-10}" --protocol https --sort rate --save /etc/pacman.d/mirrorlist && sudo pacman -Syyu; }
 unalias ls ll lla lsa 2>/dev/null
 function ls  { if command -v lsd &>/dev/null; then command lsd --ignore-config "$@"; else command ls "$@"; fi; }
 function ll  { if command -v lsd &>/dev/null; then command lsd -l --ignore-config "$@"; else command ls -l "$@"; fi; }
 function lla { if command -v lsd &>/dev/null; then command lsd -a -l --ignore-config "$@"; else command ls -la "$@"; fi; }
 function lsa { if command -v lsd &>/dev/null; then command lsd -a --ignore-config "$@"; else command ls -a "$@"; fi; }
-claudekill() { command -v claude &>/dev/null && claude daemon stop --any; pkill -TERM -x claude 2>/dev/null; }
-alog() { [[ -z "$1" ]] && { echo "Usage: alog <pkg> [logcat args]"; return 1; }; (trap 'kill $l 2>/dev/null; exit' INT TERM; while :; do p=$(adb shell pidof -s "$1" 2>/dev/null | tr -d '\r'); [[ -n $p && $p != $c ]] && { kill $l 2>/dev/null; c=$p; echo "=== PID: $c ==="; adb logcat --pid=$c "${@:2}" & l=$!; }; sleep 1; done); }
+function claudekill { command -v claude &>/dev/null && claude daemon stop --any; pkill -TERM -x claude 2>/dev/null; }
+function alog { local -a s=(); [[ "$1" == -s && -n "$2" ]] && { s=(-s "$2"); shift 2; }; [[ -z "$1" ]] && { echo "Usage: alog [-s serial] <pkg> [logcat args]"; return 1; }; [[ -z "${s[*]}$ANDROID_SERIAL" ]] && (( $(adb devices | awk 'NR>1 && $2=="device"{n++} END{print n+0}') > 1 )) && { echo "多台设备在线，请用 -s 指定:" >&2; adb devices >&2; return 1; }; (trap 'kill $l 2>/dev/null; exit' INT TERM; while :; do p=$(adb "${s[@]}" shell pidof -s "$1" 2>/dev/null | tr -d '\r'); [[ -n $p && $p != $c ]] && { kill $l 2>/dev/null; c=$p; echo "=== PID: $c ==="; adb "${s[@]}" logcat --pid=$c "${@:2}" & l=$!; }; sleep 1; done); }
 
 # --- Aliases ---
 alias batall='command -v bat &>/dev/null && bat --paging=never || cat'
