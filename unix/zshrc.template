@@ -236,12 +236,15 @@ stowlink-dir() { [ -z "$2" ] && echo "Usage: stowlink-dir <parent> <pkg>" || { [
 mf() { local dir="${1:-.}"; [[ "$dir" != /* ]] && dir="$PWD/$dir"; local out=""; local files=(); while IFS= read -r -d '' f; do files+=("$f"); done < <(find "$dir" -type f -print0 | sort -z); for f in "${files[@]}"; do out+="--- $(basename "$f") ---"$'\n'"$(cat "$f")"$'\n\n'; done; if [ ${#out} -gt 1000 ]; then echo "$out" > contents.txt; echo "Saved to contents.txt"; else echo "$out" | tee /dev/clipboard 2>/dev/null || echo "$out" | { command -v pbcopy &>/dev/null && pbcopy || command -v xclip &>/dev/null && xclip -selection clipboard || command -v xsel &>/dev/null && xsel --clipboard --input || clip; }; echo "Copied to clipboard"; fi; }
 gitmerge() { git -c log.showSignature=false merge "origin/${1:-$(git branch --show-current)}" --no-stat -v; }
 pacmirror(){ sudo reflector -c "${1:-CN}" -l "${2:-10}" --protocol https --sort rate --save /etc/pacman.d/mirrorlist && sudo pacman -Syyu; }
+unalias ls ll lla lsa 2>/dev/null
+function ls  { if command -v lsd &>/dev/null; then command lsd --ignore-config "$@"; else command ls "$@"; fi; }
+function ll  { if command -v lsd &>/dev/null; then command lsd -l --ignore-config "$@"; else command ls -l "$@"; fi; }
+function lla { if command -v lsd &>/dev/null; then command lsd -a -l --ignore-config "$@"; else command ls -la "$@"; fi; }
+function lsa { if command -v lsd &>/dev/null; then command lsd -a --ignore-config "$@"; else command ls -a "$@"; fi; }
+claudekill() { command -v claude &>/dev/null && claude daemon stop --any; pkill -TERM -x claude 2>/dev/null; }
+alog() { [[ -z "$1" ]] && { echo "Usage: alog <pkg> [logcat args]"; return 1; }; (trap 'kill $l 2>/dev/null; exit' INT TERM; while :; do p=$(adb shell pidof -s "$1" 2>/dev/null | tr -d '\r'); [[ -n $p && $p != $c ]] && { kill $l 2>/dev/null; c=$p; echo "=== PID: $c ==="; adb logcat --pid=$c "${@:2}" & l=$!; }; sleep 1; done); }
 
 # --- Aliases ---
-alias ll='command -v lsd &>/dev/null && lsd -l --ignore-config'
-alias lla='command -v lsd &>/dev/null && lsd -a -l --ignore-config'
-alias ls='command -v lsd &>/dev/null && lsd --ignore-config || ls'
-alias lsa='command -v lsd &>/dev/null && lsd -a --ignore-config || ls -a'
 alias batall='command -v bat &>/dev/null && bat --paging=never || cat'
 alias gitfetch='git -c log.showSignature=false -c core.quotepath=false fetch origin --recurse-submodules=no --progress --prune'
 # fastfetch without the distro logo; the block art wastes the first screen.
