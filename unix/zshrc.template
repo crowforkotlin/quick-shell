@@ -253,6 +253,8 @@ command -v fastfetch &>/dev/null && alias ff='fastfetch --logo none'
 # alias aur-clean='sudo pacman -Scc --noconfirm && yay -Scc --noconfirm && paru -Scc --noconfirm'
 
 # --- Environment ---
+export EDITOR=nvim
+export VISUAL=nvim
 #export http_proxy=http://127.0.0.1:7890
 #export https_proxy=http://127.0.0.1:7890
 #export NO_PROXY="localhost,127.0.0.1"
