@@ -1,5 +1,9 @@
 "$schema" = 'https://starship.rs/config-schema.json'
 
+# Raise the context scan timeout above the 30ms default: a cold read_dir on
+# /mnt/hdd can exceed it and print "Scanning current directory timed out".
+scan_timeout = 200
+
 # Structure comes from crowforkotlin/crowforkotlin.config.starship (mac branch);
 # only the palette changed. Each block uses the hue of the terminal's own
 # half-dark accent, kept at native saturation and darkened until the
