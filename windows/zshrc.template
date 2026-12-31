@@ -1,11 +1,14 @@
 # quick-shell: zsh for Git Bash on Windows
 # Installed from windows/zshrc.template by windows/init_windows_zsh.sh.
+# Put machine-specific settings in ~/.zshrc.local.
 
 # --- Path ---
 # Normalize a Windows-style HOME (C:/Users/...) so MSYS2 tools agree on paths.
 if [[ $HOME == [A-Za-z]:* ]] && command -v cygpath >/dev/null 2>&1; then
   export HOME=$(cygpath -u "$HOME")
 fi
+# Keep the first occurrence, including directories added by ~/.zshrc.local.
+typeset -U PATH path
 # Local tools installed without a package manager.
 case ":$PATH:" in
   *":$HOME/.local/bin:"*) ;;
@@ -168,3 +171,8 @@ else
   echo "[quick-shell] starship not found; using the default prompt." >&2
 fi
 unset _starship
+
+# --- Machine-specific overrides (not managed by quick-shell) ---
+if [[ -f "$HOME/.zshrc.local" && -r "$HOME/.zshrc.local" ]]; then
+  source "$HOME/.zshrc.local"
+fi

@@ -8,9 +8,6 @@
 set -u
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
-ZSHRC="$HOME/.zshrc"
-BASHRC="$HOME/.bashrc"
-PSMUX_CONF="$HOME/.psmux.conf"
 MSYS_UCRT_BIN="/c/msys64/ucrt64/bin"
 
 log() { printf '[quick-shell] %s\n' "$*"; }
@@ -22,6 +19,21 @@ case "$(uname -s)" in
   MINGW* | MSYS* | CYGWIN*) ;;
   *) die "run this script inside Git Bash on Windows" ;;
 esac
+
+# Resolve the same home for the initial install and later template refreshes.
+[[ $HOME == [A-Za-z]:* ]] && command -v cygpath >/dev/null 2>&1 && HOME=$(cygpath -u "$HOME")
+BASHRC="$HOME/.bashrc"
+PSMUX_CONF="$HOME/.psmux.conf"
+
+sync_zshrc() {
+  bash "$SCRIPT_DIR/../scripts/install_zshrc.sh" "$SCRIPT_DIR/zshrc.template"
+}
+
+if (( $# )); then
+  [[ $# == 1 && $1 == --sync-zshrc ]] || die "Usage: bash $0 [--sync-zshrc]"
+  sync_zshrc
+  exit $?
+fi
 
 cat <<'EOF'
 [quick-shell] Windows prerequisites (install once, before this script):
@@ -52,9 +64,6 @@ if have choco; then
 else
   log "WARN chocolatey is missing; it is only needed for packages pacman lacks"
 fi
-
-# Normalize a Windows-style HOME (C:\Users\...) so every path below is POSIX.
-[[ $HOME == [A-Za-z]:* ]] && command -v cygpath >/dev/null 2>&1 && HOME=$(cygpath -u "$HOME")
 
 # zsh: install with pacman only when missing.
 if ! command -v zsh >/dev/null 2>&1; then
@@ -102,11 +111,7 @@ mkdir -p "$HOME/.config"
 cp "$STARSHIP_TOML" "$HOME/.config/starship.toml" || die "could not write $HOME/.config/starship.toml"
 log "installed $HOME/.config/starship.toml"
 
-# Install the zshrc from the sibling template; keep the previous file as .bak.
-[[ -f "$SCRIPT_DIR/zshrc.template" ]] || die "template not found: $SCRIPT_DIR/zshrc.template"
-[[ -f "$ZSHRC" ]] && cp "$ZSHRC" "$ZSHRC.bak"
-cp "$SCRIPT_DIR/zshrc.template" "$ZSHRC" || die "could not write $ZSHRC"
-log "installed $ZSHRC from $SCRIPT_DIR/zshrc.template"
+sync_zshrc || die "could not install ~/.zshrc"
 
 # psmux reads ~/.psmux.conf for new sessions. Resolve the zsh path at install
 # time because psmux's default-shell needs a Windows path, not a POSIX one.

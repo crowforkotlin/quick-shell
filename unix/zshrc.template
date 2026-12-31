@@ -1,3 +1,5 @@
+# Managed by quick-shell. Put machine-specific settings in ~/.zshrc.local.
+
 # --- 1. 修复 tmux 下的 UTF-8 和色彩问题 ---
 bindkey -v
 export LANG=en_US.UTF-8
@@ -260,22 +262,27 @@ export VISUAL=nvim
 #export NO_PROXY="localhost,127.0.0.1"
 
 # --- Paths ---
+# Keep the first occurrence, whether a directory is added via PATH or path.
+typeset -U PATH path
 [[ -f /usr/share/nvm/init-nvm.sh ]] && source /usr/share/nvm/init-nvm.sh
-export JAVA_TOOL_OPTIONS="-Duser.language=en -Duser.country=US"
 export JENV_ROOT="$HOME/.jenv"
 export ZVM_INSTALL="$HOME/.zvm/self"
 
 # yay -S gvm-bin
-PATH_ENTRIES=(
+path=(
   "$HOME/.local/bin"
   "$HOME/.gvm/bin"
   "$JENV_ROOT/bin"
   "$HOME/.zvm/bin"
   "$ZVM_INSTALL"
-  "$PATH"
+  "${path[@]}"
 )
-
-export PATH="$(IFS=:; echo "${PATH_ENTRIES[*]}")"
+export PATH
 export JAVA_TOOL_OPTIONS="-XX:-HeapDumpOnOutOfMemoryError"
 command -v jenv &>/dev/null && eval "$(jenv init -)"
 command -v pyenv &>/dev/null && eval "$(pyenv init -)"
+
+# --- Machine-specific overrides (not managed by quick-shell) ---
+if [[ -f "$HOME/.zshrc.local" && -r "$HOME/.zshrc.local" ]]; then
+  source "$HOME/.zshrc.local"
+fi

@@ -1,509 +1,380 @@
 #!/bin/bash
+# Quick Shell setup for Linux, macOS and Termux.
 
-# ==============================================================================
-# Script Name: Zsh + Zinit + QuickShell Automated Deployment
-# Platform   : Linux, macOS, Android (Termux)
-# ==============================================================================
-
-# Resolve the directory where this script resides
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+TARGET_DIR="$HOME/quick_shell"
+case "$(uname -a | tr '[:upper:]' '[:lower:]')" in
+  *android*)
+    OS_TYPE="Android"
+    if [ -d /sdcard ]; then TARGET_DIR="/sdcard/0.file/shell"; fi
+    ;;
+  *msys* | *mingw* | *cygwin*)
+    printf '%s\n' '请在 Windows 上使用 windows/init_windows_zsh.sh。' >&2
+    exit 1
+    ;;
+  *darwin*) OS_TYPE="macOS" ;;
+  *) OS_TYPE="Linux" ;;
+esac
+TARGET_DIR="${QUICK_SHELL_TARGET_DIR:-$TARGET_DIR}"
 
-# ==============================================================================
-# --- 1. Global Config & Utility Functions ---
-# ==============================================================================
+sync_zshrc() {
+  bash "$SCRIPT_DIR/../scripts/install_zshrc.sh" "$SCRIPT_DIR/zshrc.template" "$TARGET_DIR"
+}
 
-# Color Definitions
-if command -v tput >/dev/null 2>&1; then
-  RED=$(
-    tput setaf 1
-    tput bold
-  )
-  GREEN=$(
-    tput setaf 2
-    tput bold
-  )
-  YELLOW=$(
-    tput setaf 3
-    tput bold
-  )
-  BLUE=$(
-    tput setaf 4
-    tput bold
-  )
-  MAGENTA=$(
-    tput setaf 5
-    tput bold
-  )
-  CYAN=$(
-    tput setaf 6
-    tput bold
-  )
-  WHITE=$(
-    tput setaf 7
-    tput bold
-  )
-  DIM=$(tput dim 2>/dev/null || printf '')
-  NC=$(tput sgr0)
-else
-  RED=$(printf '\033[1;31m')
-  GREEN=$(printf '\033[1;32m')
-  YELLOW=$(printf '\033[1;33m')
-  BLUE=$(printf '\033[1;34m')
-  MAGENTA=$(printf '\033[1;35m')
-  CYAN=$(printf '\033[1;36m')
-  WHITE=$(printf '\033[1;37m')
-  DIM=$(printf '\033[2m')
-  NC=$(printf '\033[0m')
+# A template refresh must not prompt, install packages or change the default shell.
+if (( $# )); then
+  if [[ $# != 1 || $1 != --sync-zshrc ]]; then
+    printf '用法：bash %s [--sync-zshrc]\n' "$0" >&2
+    exit 2
+  fi
+  sync_zshrc
+  exit $?
 fi
 
-# Logging Tools (With Icons)
-log_info() { printf "${BLUE} 🔵 [INFO]${NC} %s\n" "$1"; }
-log_success() { printf "${GREEN} 🟢 [PASS]${NC} %s\n" "$1"; }
-log_warn() { printf "${YELLOW} 🟡 [WARN]${NC} %s\n" "$1"; }
-log_error() { printf "${RED} 🔴 [FAIL]${NC} %s\n" "$1"; }
+BOLD='' CYAN='' GREEN='' YELLOW='' RED='' RESET=''
+if [[ -t 1 && -t 2 && ${TERM:-dumb} != dumb && -z ${NO_COLOR+x} ]]; then
+  BOLD=$'\033[1m' CYAN=$'\033[36m' GREEN=$'\033[32m'
+  YELLOW=$'\033[33m' RED=$'\033[31m' RESET=$'\033[0m'
+fi
+WARNINGS=0
 
-# Cross-platform sed in-place (macOS requires '' after -i)
-sed_inplace() {
-  if [ "$(uname)" = "Darwin" ]; then
-    sed -i '' "$@"
-  else
-    sed -i "$@"
-  fi
+step() {
+  printf '\n%s[%s/5]%s %s%s%s\n' "$CYAN" "$1" "$RESET" "$BOLD" "$2" "$RESET"
 }
 
-# Network timeout settings (seconds)
-CURL_TIMEOUT="--connect-timeout 10 --max-time 60"
-
-# Cross-platform git clone with curl tarball fallback
-git_clone_fallback() {
-  local url="$1"   # https://github.com/owner/repo.git
-  local dest="$2"
-
-  # Clean up any partial directory from a previous failed attempt
-  rm -rf "$dest" 2>/dev/null
-
-  # Try git clone first
-  if git clone --depth=1 "$url" "$dest" -q 2>/dev/null; then
-    return 0
-  fi
-
-  log_warn "git clone failed, trying curl tarball fallback..."
-  # Convert git URL to base: https://github.com/owner/repo.git -> https://github.com/owner/repo
-  local base_url="${url%.git}"
-  local tmp_tar="/tmp/qs_clone_$$.tar.gz"
-  local branch
-
-  # Try common default branch names
-  for branch in main master; do
-    if curl -fsSL $CURL_TIMEOUT "${base_url}/archive/refs/heads/${branch}.tar.gz" -o "$tmp_tar" 2>/dev/null; then
-      mkdir -p "$dest"
-      if tar -xzf "$tmp_tar" -C "$dest" --strip-components=1 2>/dev/null; then
-        rm -f "$tmp_tar"
-        return 0
-      fi
-      rm -rf "$dest"
-    fi
-  done
-
-  rm -f "$tmp_tar"
-  return 1
+# Two-character labels keep rows aligned without padding ANSI escapes or CJK text.
+row() {
+  local color='' text="$2"
+  case "$1" in
+    完成|新增|更新|重装) color=$GREEN ;;
+    警告) color=$YELLOW ;;
+    失败) color=$RED ;;
+  esac
+  if [[ $# == 3 ]]; then printf -v text '%-10s  %s' "$2" "$3"; fi
+  printf '  %s%s%s  %s\n' "$color" "$1" "$RESET" "$text"
 }
 
-# Step Divider
-print_step() {
-  echo ""
-  printf "${CYAN}┌──────────────────────────────────────────────────────────────┐${NC}\n"
-  printf "${CYAN}│ 🚀 STEP %d/%d : %-43s │${NC}\n" "$1" "$2" "$3"
-  printf "${CYAN}└──────────────────────────────────────────────────────────────┘${NC}\n"
-}
+warn() { WARNINGS=$((WARNINGS + 1)); row 警告 "$1" >&2; }
+die() { row 失败 "$1" >&2; exit 1; }
+have() { command -v "$1" >/dev/null 2>&1; }
 
 disable_root_local_proxy() {
   local proxy_var proxy_value
-
-  if [ "$(id -u)" -ne 0 ] || [ "${QUICK_SHELL_KEEP_PROXY:-0}" = "1" ]; then
-    return 0
-  fi
+  if [[ $EUID != 0 || ${QUICK_SHELL_KEEP_PROXY:-0} == 1 ]]; then return; fi
 
   for proxy_var in http_proxy https_proxy HTTP_PROXY HTTPS_PROXY all_proxy ALL_PROXY; do
     proxy_value="${!proxy_var}"
     case "$proxy_value" in
     http://127.0.0.1:* | https://127.0.0.1:* | socks5://127.0.0.1:* | http://localhost:* | https://localhost:* | socks5://localhost:*)
-      log_warn "Detected inherited localhost proxy in $proxy_var. Disabling proxy for this root session."
+      row 提示 "检测到 $proxy_var 指向本机，已在本次 root 会话中停用代理。"
       unset http_proxy https_proxy HTTP_PROXY HTTPS_PROXY all_proxy ALL_PROXY no_proxy NO_PROXY
-      return 0
+      return
       ;;
     esac
   done
 }
 
-# Variable Initialization
-OS_TYPE=""
-INSTALL_CMD=""
-UPDATE_CMD=""
-SUDO=""
-TARGET_DIR="$HOME/quick_shell"
-TOTAL_STEPS=5
-
-# Default Packages
-PACKAGES_COMMON="zsh curl git"
-# Extended Packages (lsd, bat, fzf)
-PACKAGES_EXT="lsd bat fzf"
-STARSHIP_PACKAGE="starship"
-
-# --- 2. Environment Detection ---
-
-detect_env() {
-  print_step 1 $TOTAL_STEPS "Environment & Package Manager Check"
-
-  # Get Kernel Info (Lower case)
-  OS_UNAME=$(uname -a | tr '[:upper:]' '[:lower:]')
-
-  case "$OS_UNAME" in
-  *android*)
-    OS_TYPE="Android"
-    INSTALL_CMD="pkg install -y"
-    UPDATE_CMD="pkg update -y"
-    if [ -d "/sdcard" ]; then
-      TARGET_DIR="/sdcard/0.file/shell"
-    fi
-    ;;
-
-  *msys* | *mingw* | *cygwin*)
-    log_error "Windows is supported by windows/init_windows_zsh.sh, not this script."
-    exit 1
-    ;;
-
-  *darwin*)
-    OS_TYPE="MacOS"
-    INSTALL_CMD="brew install"
-    UPDATE_CMD="brew update"
-    ;;
-
-  *)
-    OS_TYPE="Linux"
-    # Auto-detect Linux Distro
-    if command -v apt >/dev/null 2>&1; then
-      INSTALL_CMD="apt install -y"
-      UPDATE_CMD="apt update -y"
-      SUDO="sudo"
-    elif command -v pacman >/dev/null 2>&1; then
-      INSTALL_CMD="pacman -S --noconfirm"
-      UPDATE_CMD="pacman -Sy"
-      SUDO="sudo"
-    elif command -v dnf >/dev/null 2>&1; then
-      INSTALL_CMD="dnf install -y"
-      UPDATE_CMD="dnf update -y"
-      SUDO="sudo"
-    elif command -v yum >/dev/null 2>&1; then
-      INSTALL_CMD="yum install -y"
-      UPDATE_CMD="yum update -y"
-      SUDO="sudo"
-    else
-      # Fallback manual selection
-      log_warn "Package manager auto-detection failed. Please select manually:"
-      echo " 1. apt (Debian/Ubuntu/Kali)"
-      echo " 2. pacman (Arch/Manjaro)"
-      echo " 3. dnf/yum (Fedora/CentOS)"
-      read -p "Select [1-3]: " pm_choice
-      case $pm_choice in
-      1)
-        INSTALL_CMD="apt install -y"
-        UPDATE_CMD="apt update -y"
-        SUDO="sudo"
-        ;;
-      2)
-        INSTALL_CMD="pacman -S --noconfirm"
-        UPDATE_CMD="pacman -Sy"
-        SUDO="sudo"
-        ;;
-      3)
-        INSTALL_CMD="dnf install -y"
-        UPDATE_CMD="dnf update -y"
-        SUDO="sudo"
-        ;;
-      *)
-        INSTALL_CMD="apt install -y"
-        UPDATE_CMD="apt update -y"
-        SUDO="sudo"
-        ;;
-      esac
-    fi
-    ;;
+select_mode() {
+  local choice manager
+  step 1 '运行环境与安装方式'
+  case "$OS_TYPE" in
+    Android) PM=pkg ;;
+    macOS) PM=brew ;;
+    Linux)
+      PM=''
+      for manager in apt pacman dnf yum; do
+        if have "$manager"; then PM=$manager; break; fi
+      done
+      ;;
   esac
+  row 系统 "$OS_TYPE ($(uname -m))  ·  包管理器：${PM:-未检测到}"
+  row 目录 "$TARGET_DIR（脚本自动加载）"
+  disable_root_local_proxy
 
-  if [ "$(id -u)" -eq 0 ]; then
-    SUDO=""
-  fi
-
-  log_info "Platform Detected : ${MAGENTA}${OS_TYPE}${NC}"
-  log_info "Target Directory  : ${WHITE}${TARGET_DIR}${NC}"
+  printf '\n  [1] 重新安装  更新 .zshrc，移除 .p10k.zsh，重装 Zinit 和插件\n'
+  printf '  [2] 更新插件  保留 .zshrc，更新插件并补装缺失项（默认）\n'
+  printf '  [3] 重装插件  保留 .zshrc，重新下载插件\n\n'
+  row 说明 '均保留 .zshrc.local，更新 Starship 配置并检查默认 Shell。'
+  row 说明 '覆盖前只备份 .zshrc 和 starship.toml，本机改动需手动迁移。'
+  row 提示 '只更新 .zshrc？按 Ctrl+C 退出，在原命令后加 --sync-zshrc。'
+  while true; do
+    read -r -p '  选择  [1-3，回车选 2]：' choice || die '未收到选择，已停止安装。'
+    case "${choice:-2}" in
+      1) MODE=clean; MODE_NAME=重新安装; break ;;
+      2) MODE=update; MODE_NAME=更新插件; break ;;
+      3) MODE=reinstall; MODE_NAME=重装插件; break ;;
+      *) row 提示 '请输入 1、2 或 3。' ;;
+    esac
+  done
 }
 
-# --- 3. Software Installation ---
+# Only contact the package manager if at least one command is missing.
+prepare_packages() {
+  local choice
+  local -a prefix=() refresh=()
+  if [[ -z $PM ]]; then
+    read -r -p '  选择  包管理器 [1] apt  [2] pacman  [3] dnf  [4] yum：' choice || die '未选择包管理器。'
+    case "$choice" in
+      1) PM=apt ;;
+      2) PM=pacman ;;
+      3) PM=dnf ;;
+      4) PM=yum ;;
+      *) die '无法识别包管理器，请手动安装缺失的工具。' ;;
+    esac
+  fi
+  if [[ $OS_TYPE == Linux && $EUID != 0 ]]; then prefix=(sudo); fi
+  case "$PM" in
+    apt|pkg)
+      refresh=("${prefix[@]}" "$PM" update -y)
+      INSTALL_CMD=("${prefix[@]}" "$PM" install -y)
+      ;;
+    # Don't refresh the Arch package database without a full system upgrade.
+    pacman) INSTALL_CMD=("${prefix[@]}" pacman -S --needed --noconfirm) ;;
+    dnf|yum) INSTALL_CMD=("${prefix[@]}" "$PM" install -y) ;;
+    brew) refresh=(brew update); INSTALL_CMD=(brew install) ;;
+  esac
+  if (( ${#refresh[@]} )); then
+    row 执行 "${refresh[*]}"
+    "${refresh[@]}" >/dev/null || warn '软件源刷新失败，将尝试使用现有索引安装。'
+  fi
+}
+
+# Debian and Ubuntu may install bat under the name batcat.
+link_batcat() {
+  if [[ $OS_TYPE == Linux ]] && ! have bat && have batcat; then
+    local bin="$HOME/.local/bin"
+    if [[ ! -x "$bin/bat" ]]; then
+      mkdir -p "$bin" && ln -s "$(command -v batcat)" "$bin/bat" || return 1
+      row 链接 "$bin/bat -> $(command -v batcat)"
+    fi
+    export PATH="$bin:$PATH"
+  fi
+}
+
+install_starship() {
+  local bin="$HOME/.local/bin"
+  if [[ -d /usr/local/bin && -w /usr/local/bin ]]; then bin=/usr/local/bin; fi
+  row 改用 "Starship 官方安装脚本，目标目录：$bin"
+  mkdir -p "$bin" || return 1
+  (set -o pipefail; curl -fsSL https://starship.rs/install.sh | BIN_DIR="$bin" sh -s -- -y) || return 1
+  case ":$PATH:" in
+    *":$bin:"*) ;;
+    *) export PATH="$bin:$PATH" ;;
+  esac
+  have starship
+}
 
 install_pkgs() {
-  print_step 2 $TOTAL_STEPS "Core Software Installation"
-
-  log_info "Updating package repositories..."
-  # Suppress output, show error if failed
-  if ! eval "$SUDO $UPDATE_CMD" >/dev/null 2>&1; then
-    log_warn "Repository update returned warnings. Attempting to proceed..."
-  fi
-
-  log_info "Installing packages: ${WHITE}$PACKAGES_COMMON${NC}"
-  eval "$SUDO $INSTALL_CMD $PACKAGES_COMMON"
-
-  # Try optional/extended packages individually (repos may not carry them).
-  local ext_pkgs="$PACKAGES_EXT"
-  for opt_pkg in $ext_pkgs; do
-    if ! eval "$SUDO $INSTALL_CMD $opt_pkg" >/dev/null 2>&1; then
-      log_warn "Optional package $opt_pkg not available, skipping."
+  local pkg binary
+  local -a missing=()
+  step 2 '命令行工具'
+  link_batcat
+  for pkg in zsh curl git lsd bat fzf starship; do
+    if binary=$(command -v "$pkg"); then
+      row 复用 "$pkg" "$binary"
+    else
+      missing+=("$pkg")
     fi
   done
+  if (( ! ${#missing[@]} )); then
+    row 跳过 '所有命令均可用，无需调用包管理器。'
+    return
+  fi
 
-  if ! command -v starship >/dev/null 2>&1; then
-    log_info "Installing starship prompt..."
-    if ! eval "$SUDO $INSTALL_CMD $STARSHIP_PACKAGE" >/dev/null 2>&1; then
-      log_warn "Package manager install for starship failed, trying alternative methods."
-
-      # Linux/macOS: use official install.sh with BIN_DIR
-      local starship_bin="$HOME/.local/bin"
-      if [ -d "/usr/local/bin" ] && [ -w "/usr/local/bin" ]; then
-        starship_bin="/usr/local/bin"
-      fi
-      mkdir -p "$starship_bin"
-      log_info "Installing starship to $starship_bin via official installer..."
-      if ! curl -fsSL https://starship.rs/install.sh | BIN_DIR="$starship_bin" sh -s -- -y; then
-        log_error "Failed to install starship."
-        exit 1
-      fi
-      case ":$PATH:" in
-      *":$starship_bin:"*) ;;
-      *) export PATH="$starship_bin:$PATH" ;;
+  row 缺少 "${missing[*]}"
+  prepare_packages
+  for pkg in "${missing[@]}"; do
+    row 执行 "${INSTALL_CMD[*]} $pkg"
+    # Keep stderr visible for sudo prompts and package manager diagnostics.
+    if ! "${INSTALL_CMD[@]}" "$pkg" >/dev/null; then
+      row 提示 "$PM 未能安装 $pkg。"
+    fi
+    if [[ $pkg == bat ]]; then link_batcat; fi
+    if ! have "$pkg"; then
+      case "$pkg" in
+        starship) install_starship || die '无法安装 starship，请手动安装后重试。' ;;
+        lsd|bat|fzf) warn "可选工具 $pkg 不可用，已跳过。"; continue ;;
+        *) die "找不到必需命令 $pkg，请检查上面的安装输出和 PATH 后重试。" ;;
       esac
     fi
-  fi
-
-  # Refresh hash
-  hash -r 2>/dev/null
-
-  # Verify Zsh
-  if ! command -v zsh >/dev/null 2>&1; then
-    log_error "Zsh installation failed! Please check network or source config."
-    exit 1
-  fi
-
-  # Linux: batcat -> bat mapping
-  if [ "$OS_TYPE" = "Linux" ]; then
-    if command -v batcat >/dev/null 2>&1 && ! command -v bat >/dev/null 2>&1; then
-      log_info "Creating symlink: batcat -> bat"
-      mkdir -p "$HOME/.local/bin"
-      ln -s "$(command -v batcat)" "$HOME/.local/bin/bat"
-      export PATH="$HOME/.local/bin:$PATH"
-    fi
-  fi
-
-  log_success "Core dependencies installed successfully."
+    row 新增 "$pkg" "$(command -v "$pkg")"
+  done
 }
-
-# --- 3. Configuration Generation (.zshrc) ---
 
 config_zshrc() {
-  print_step 3 $TOTAL_STEPS "Configuration Setup"
-
-  printf "${WHITE}Please select an installation mode:${NC}\n"
-  printf "  ${CYAN}[1]${NC} Clean Install   ${DIM}(Removes old config, Recommended)${NC}\n"
-  printf "  ${CYAN}[2]${NC} Update Only     ${DIM}(Keeps config, Updates plugins)${NC}\n"
-  printf "  ${CYAN}[3]${NC} Force Reinstall Plugins ${DIM}(Keeps config, Re-clones plugins)${NC}\n"
-  read -p "Enter Selection [1-3]: " choice
-
-  CLEAN_INSTALL=false
-  FORCE_RECLONE=false
-
-  case "$choice" in
-  1) CLEAN_INSTALL=true ;;
-  2) FORCE_RECLONE=false ;;
-  3) FORCE_RECLONE=true ;;
-  *) log_warn "Invalid input. Defaulting to Update Only." ;;
-  esac
-
-  if [ "$CLEAN_INSTALL" = true ]; then
-    log_info "Cleaning up old configurations..."
-    rm -rf "$HOME/.zshrc" "$HOME/.p10k.zsh" "${XDG_DATA_HOME:-$HOME/.local/share}/zinit"
-
-    if [ "$OS_TYPE" = "Android" ]; then
-      log_info "Creating Quick Shell directory..."
-      mkdir -p "$TARGET_DIR"
+  local src="${QUICK_SHELL_STARSHIP_SOURCE:-$SCRIPT_DIR/../starship.toml}" dest="$HOME/.config/starship.toml"
+  step 3 'Zsh 与 Starship 配置'
+  if [[ $MODE == clean ]]; then
+    sync_zshrc || die '未能更新 .zshrc，已停止安装，未清理插件。'
+    row 重置 '移除旧的 .p10k.zsh 和 Zinit 目录。'
+    rm -rf "$HOME/.p10k.zsh" "${XDG_DATA_HOME:-$HOME/.local/share}/zinit" || die '清理旧配置失败。'
+    if [[ $OS_TYPE == Android ]]; then
+      mkdir -p "$TARGET_DIR" || warn "无法创建脚本自动加载目录：$TARGET_DIR"
     fi
-
-    log_info "Installing ~/.zshrc from template..."
-
-    if [ ! -f "$SCRIPT_DIR/zshrc.template" ]; then
-      log_error "Template file not found: $SCRIPT_DIR/zshrc.template"
-      exit 1
-    fi
-
-    cp "$SCRIPT_DIR/zshrc.template" "$HOME/.zshrc"
-    # Replace placeholder with actual TARGET_DIR (cross-platform sed)
-    sed_inplace "s|__QS_TARGET_DIR__|${TARGET_DIR}|g" "$HOME/.zshrc"
-
-    log_success ".zshrc installed successfully."
+  elif [[ -f "$HOME/.zshrc" ]]; then
+    row 保留 "$HOME/.zshrc"
   else
-    log_info "Skipping .zshrc generation. Existing config preserved."
+    warn '未找到 ~/.zshrc。当前模式不生成配置，可使用 --sync-zshrc 安装模板。'
   fi
 
-  # Install the starship config that lives next to this script
-  if command -v starship >/dev/null 2>&1; then
-    local starship_toml="$SCRIPT_DIR/../starship.toml"
-    log_info "Installing Starship config..."
-    if [ -f "$starship_toml" ]; then
-      mkdir -p "$HOME/.config"
-      [ -f "$HOME/.config/starship.toml" ] && cp "$HOME/.config/starship.toml" "$HOME/.config/starship.toml.bak"
-      if cp "$starship_toml" "$HOME/.config/starship.toml"; then
-        log_success "Starship config updated."
-      else
-        log_warn "Failed to install starship config, keeping existing config."
+  if [[ ! -f $src ]]; then
+    warn "缺少模板 $src，未更新 Starship 配置。"
+  elif cmp -s "$src" "$dest"; then
+    row 跳过 "$dest（内容一致）"
+  else
+    if [[ -f $dest ]]; then
+      if ! cp "$dest" "$dest.bak"; then
+        warn "备份失败，未更新 $dest。"
+        return
       fi
+      row 备份 "$dest.bak"
+    fi
+    if mkdir -p "$HOME/.config" && cp "$src" "$dest"; then
+      row 写入 "$dest"
     else
-      log_warn "starship.toml not found at $starship_toml, keeping existing config."
+      warn "无法写入 $dest，请检查目录权限。"
     fi
   fi
 }
 
-# --- 4. Plugin Installation (Zinit & Plugins) ---
+git_clone_fallback() {
+  local url="https://github.com/$1" dest="$2" archive branch
+  rm -rf "$dest" || return 1
+  if git clone --depth=1 -q "$url" "$dest"; then return 0; fi
+
+  warn "$1 克隆失败，改用 GitHub 源码压缩包。"
+  archive=$(mktemp "${TMPDIR:-/tmp}/qs_clone.XXXXXX") || return 1
+  for branch in main master; do
+    if curl -fsSL --connect-timeout 10 --max-time 60 "$url/archive/refs/heads/$branch.tar.gz" -o "$archive" 2>/dev/null; then
+      if mkdir -p "$dest" && tar -xzf "$archive" -C "$dest" --strip-components=1; then
+        rm -f "$archive"
+        return 0
+      fi
+      rm -rf "$dest"
+    fi
+  done
+  rm -f "$archive"
+  return 1
+}
 
 install_plugins() {
-  print_step 4 $TOTAL_STEPS "Plugin Deployment"
-
-  local plugin_failures=0
-  ZINIT_HOME="${XDG_DATA_HOME:-$HOME/.local/share}/zinit/zinit.git"
-
-  # Install Zinit Core (check for actual file, not just directory)
-  if [ ! -f "$ZINIT_HOME/zinit.zsh" ]; then
-    log_info "Installing Zinit Plugin Manager..."
-    mkdir -p "$(dirname "$ZINIT_HOME")"
-    if ! git_clone_fallback "https://github.com/zdharma-continuum/zinit.git" "$ZINIT_HOME"; then
-      log_error "Failed to install Zinit Plugin Manager."
-      return 1
-    fi
+  local base="${XDG_DATA_HOME:-$HOME/.local/share}/zinit"
+  local repo dir before result index=0 failed=0
+  local -a plugins=(zsh-users/zsh-syntax-highlighting zsh-users/zsh-autosuggestions
+                    agkozak/zsh-z Aloxaf/fzf-tab junegunn/fzf)
+  step 4 'Zinit 与插件'
+  row 目录 "$base"
+  if [[ -f $base/zinit.git/zinit.zsh ]]; then
+    row 复用 'Zinit'
+  else
+    row 安装 'Zinit'
+    mkdir -p "$base" && git_clone_fallback zdharma-continuum/zinit "$base/zinit.git" &&
+      [[ -f $base/zinit.git/zinit.zsh ]] || die '未能安装 Zinit，请检查网络连接和安装目录。'
   fi
 
-  # Plugin Manager
-  manage_plugin() {
-    local name=$1
-    local url=$2
-    local path=$3
-
-    if [ -d "$path" ]; then
-      if [ "$FORCE_RECLONE" = true ] || [ "$CLEAN_INSTALL" = true ]; then
-        printf "  📦 %-25s : ${YELLOW}Reinstalling...${NC}\n" "$name"
-        rm -rf "$path"
-        if ! git_clone_fallback "$url" "$path"; then
-          echo "    ❌ Reinstall Failed"
-          return 1
-        fi
-      else
-        printf "  📦 %-25s : ${BLUE}Updating...${NC}\n" "$name"
-        if ! git -C "$path" pull -q >/dev/null 2>&1; then
-          echo "    ❌ Update Failed (Check Network)"
-          return 1
-        fi
+  mkdir -p "$base/plugins" || die "无法创建 $base/plugins。"
+  for repo in "${plugins[@]}"; do
+    index=$((index + 1))
+    dir="$base/plugins/${repo/\//---}"
+    if [[ $MODE == update && -d $dir ]]; then
+      if [[ ! -e $dir/.git ]]; then
+        warn "[$index/${#plugins[@]}] $repo 不是 Git 仓库，已保留现有文件。可选模式 3 重新下载。"
+        continue
       fi
+      before=$(git -C "$dir" rev-parse HEAD 2>/dev/null)
+      if ! git -C "$dir" pull -q; then
+        warn "[$index/${#plugins[@]}] $repo 更新失败，请检查上面的 Git 提示。"
+        failed=$((failed + 1))
+        continue
+      fi
+      result=更新
+      if [[ -n $before && $before == "$(git -C "$dir" rev-parse HEAD)" ]]; then result=最新; fi
     else
-      printf "  📦 %-25s : ${GREEN}Installing...${NC}\n" "$name"
-      if ! git_clone_fallback "$url" "$path"; then
-        echo "    ❌ Install Failed"
-        return 1
+      result=新增
+      if [[ -d $dir ]]; then result=重装; fi
+      if ! git_clone_fallback "$repo" "$dir"; then
+        warn "[$index/${#plugins[@]}] $repo 下载失败，请检查网络和目录权限。"
+        failed=$((failed + 1))
+        continue
       fi
     fi
-  }
-
-  # Zinit stores plugins under its own data directory
-  ZINIT_PLUGINS="${XDG_DATA_HOME:-$HOME/.local/share}/zinit/plugins"
-
-  echo "Processing Plugin List..."
-  manage_plugin "Syntax Highlighting" "https://github.com/zsh-users/zsh-syntax-highlighting" "${ZINIT_PLUGINS}/zsh-users---zsh-syntax-highlighting" || plugin_failures=$((plugin_failures + 1))
-  manage_plugin "Auto Suggestions" "https://github.com/zsh-users/zsh-autosuggestions" "${ZINIT_PLUGINS}/zsh-users---zsh-autosuggestions" || plugin_failures=$((plugin_failures + 1))
-  manage_plugin "zsh-z" "https://github.com/agkozak/zsh-z" "${ZINIT_PLUGINS}/agkozak---zsh-z" || plugin_failures=$((plugin_failures + 1))
-  manage_plugin "fzf-tab" "https://github.com/Aloxaf/fzf-tab" "${ZINIT_PLUGINS}/Aloxaf---fzf-tab" || plugin_failures=$((plugin_failures + 1))
-  manage_plugin "fzf" "https://github.com/junegunn/fzf" "${ZINIT_PLUGINS}/junegunn---fzf" || plugin_failures=$((plugin_failures + 1))
-
-  if [ "$plugin_failures" -gt 0 ]; then
-    log_error "Plugin deployment finished with ${plugin_failures} failure(s). Check network or proxy settings and rerun."
-    return 1
+    row "$result" "[$index/${#plugins[@]}] $repo"
+  done
+  if (( failed )); then
+    die "${#plugins[@]} 个插件中有 $failed 个失败，未切换默认 Shell 或启动 Zsh。"
   fi
-
-  log_success "All plugins deployed successfully."
-  return 0
 }
 
-# --- 5. Set Default Shell ---
+# SHELL is inherited from the current session and may be stale after chsh.
+login_shell() {
+  local entry
+  if [[ $OS_TYPE == Linux ]]; then
+    if have getent && entry=$(getent passwd "$EUID"); then
+      printf '%s\n' "${entry##*:}"
+    else
+      awk -F: -v uid="$EUID" '$3 == uid {print $7; exit}' /etc/passwd 2>/dev/null
+    fi
+  elif [[ $OS_TYPE == macOS ]]; then
+    dscl . -read "/Users/$(id -un)" UserShell 2>/dev/null | awk '{print $2}'
+  fi
+}
 
 set_default_shell() {
-  print_step 5 $TOTAL_STEPS "Default Shell Configuration"
-
-  # Linux / Mac / Android logic
-  if [ "$OS_TYPE" = "Android" ]; then
-    log_info "Termux environment detected. Switching shell..."
-    if ! chsh -s zsh; then
-      log_warn "Auto-switch failed. Please run manually after fixing your shell config."
-      return 1
-    fi
-  else
-    log_info "Attempting to switch shell using 'chsh'..."
-    ZSH_PATH=$(command -v zsh 2>/dev/null)
-    if [ -n "$ZSH_PATH" ]; then
-      # macOS: ensure the shell is listed in /etc/shells
-      if [ "$OS_TYPE" = "MacOS" ]; then
-        if ! grep -qx "$ZSH_PATH" /etc/shells 2>/dev/null; then
-          log_info "Adding $ZSH_PATH to /etc/shells (requires sudo)..."
-          echo "$ZSH_PATH" | sudo tee -a /etc/shells >/dev/null
-        fi
-      fi
-      if ! chsh -s "$ZSH_PATH"; then
-        log_warn "Auto-switch failed. Please run manually: chsh -s $ZSH_PATH"
-        return 1
-      fi
+  local target current configured arg
+  step 5 '默认 Shell'
+  target=$(command -v zsh) || die '找不到 zsh，无法设置默认 Shell。'
+  configured=$(login_shell)
+  current=${configured:-${SHELL:-}}
+  if [[ -n $current && ( $current == "$target" || $current -ef $target ) ]]; then
+    if [[ -n $configured ]]; then
+      row 跳过 "默认 Shell 已是 $current，无需运行 chsh。"
     else
-      log_error "Zsh path not found. Skipping default shell setup."
-      return 1
+      row 跳过 "当前环境的 SHELL 已指向 $current，未运行 chsh。"
+    fi
+    return
+  fi
+
+  arg=$target
+  if [[ $OS_TYPE == Android ]]; then
+    arg=zsh
+  elif [[ $OS_TYPE == macOS ]] && ! grep -Fqx "$target" /etc/shells 2>/dev/null; then
+    row 注册 "将 $target 添加到 /etc/shells，需要管理员权限。"
+    if ! printf '%s\n' "$target" | sudo tee -a /etc/shells >/dev/null; then
+      warn '无法写入 /etc/shells，未切换默认 Shell。'
+      return
     fi
   fi
 
-  return 0
+  row 切换 "${current:-未知} -> $target（chsh 可能要求输入账户密码）"
+  if ! chsh -s "$arg"; then
+    warn "切换失败，可手动运行：chsh -s $arg"
+    return
+  fi
+  configured=$(login_shell)
+  if [[ -z $configured ]]; then
+    row 提示 'chsh 已执行，无法读取账户设置，请重新登录后确认默认 Shell。'
+  elif [[ $configured == "$target" || $configured -ef $target ]]; then
+    row 完成 "默认 Shell 已设为 $configured，重新登录后生效。"
+  else
+    warn "账户的默认 Shell 仍为 $configured，请重新登录后确认或运行 chsh -s $arg。"
+  fi
 }
 
-# --- Main Entry Point ---
-
 main() {
-  local plugin_status=0
-  local shell_status=0
-
-  # Clear screen
-  printf "${MAGENTA}====================================================${NC}\n"
-  printf "${MAGENTA}   ✨ Zsh + Zinit + QuickShell Setup Script ✨     ${NC}\n"
-  printf "${MAGENTA}====================================================${NC}\n"
-
-  detect_env
-  disable_root_local_proxy
+  printf '%sQuick Shell%s  ·  Zsh 安装与更新\n' "$BOLD" "$RESET"
+  select_mode
   install_pkgs
   config_zshrc
-  install_plugins || plugin_status=$?
-  set_default_shell || shell_status=$?
+  install_plugins
+  set_default_shell
 
-  echo ""
-  if [ "$plugin_status" -eq 0 ] && [ "$shell_status" -eq 0 ]; then
-    log_success "🎉 All tasks completed successfully!"
+  if (( WARNINGS )); then
+    printf '\n%s%s结束%s  ·  %d 条警告  ·  耗时 %d 秒\n' "$YELLOW" "$MODE_NAME" "$RESET" "$WARNINGS" "$SECONDS"
   else
-    log_warn "Setup completed with warnings."
+    printf '\n%s%s完成%s  ·  耗时 %d 秒\n' "$GREEN" "$MODE_NAME" "$RESET" "$SECONDS"
   fi
-
-  if [ "$plugin_status" -ne 0 ]; then
-    log_warn "Skipping automatic Zsh launch because plugin setup failed."
-  else
-    log_info "Entering Zsh now..."
-    exec zsh -l
-  fi
+  row 启动 'zsh -l（首次启动时，Zinit 可能继续下载 OMZP::git 和 OMZP::extract）'
+  exec zsh -l
 }
 
 main

@@ -40,8 +40,8 @@ resolve_source_home() {
   printf '%s\n' "$source_home"
 }
 
-sync_starship_config() {
-  local source_home source_config target_config
+select_starship_config() {
+  local source_home source_config
 
   source_home=$(resolve_source_home || true)
   if [ -z "$source_home" ]; then
@@ -49,15 +49,11 @@ sync_starship_config() {
   fi
 
   source_config="$source_home/.config/starship.toml"
-  target_config="$ROOT_HOME/.config/starship.toml"
-
-  if [ ! -f "$source_config" ]; then
-    return 0
+  if [ -f "$source_config" ]; then
+    # The main installer handles backups and reports the actual result after mode selection.
+    export QUICK_SHELL_STARSHIP_SOURCE="$source_config"
+    export STARSHIP_CONFIG="$ROOT_HOME/.config/starship.toml"
   fi
-
-  mkdir -p "$(dirname "$target_config")"
-  cp -f "$source_config" "$target_config"
-  export STARSHIP_CONFIG="$target_config"
 }
 
 SCRIPT_DIR=$(CDPATH= cd -- "$(dirname -- "$0")" && pwd -P)
@@ -92,20 +88,9 @@ if [ -z "${SHELL:-}" ] || [ ! -x "${SHELL}" ]; then
   export SHELL="$(command -v bash)"
 fi
 
-sync_starship_config
+if [ "$#" -eq 0 ]; then
+  select_starship_config
+fi
 
-TMP_SCRIPT=$(mktemp "${TMPDIR:-/tmp}/init_zsh_root.XXXXXX")
-
-cleanup() {
-  rm -f "$TMP_SCRIPT"
-}
-
-trap cleanup EXIT HUP INT TERM
-
-sed \
-  -e 's|^TARGET_DIR="\$HOME/quick_shell"$|TARGET_DIR="${QUICK_SHELL_TARGET_DIR:-$HOME/quick_shell}"|' \
-  -e 's|SUDO="sudo"|SUDO=""|g' \
-  "$SOURCE_SCRIPT" >"$TMP_SCRIPT"
-
-chmod +x "$TMP_SCRIPT"
-exec bash "$TMP_SCRIPT"
+# Keep the installer's directory intact so it can find the template and helper.
+exec bash "$SOURCE_SCRIPT" "$@"
